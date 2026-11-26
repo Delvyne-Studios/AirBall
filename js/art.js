@@ -716,19 +716,18 @@
       ctx.fillStyle = U.rgba(acc, .9);
       ctx.fillRect(bX + 3, bBot - 2, 2, 10);
 
-      // LED shot-clock box above board
+      // Team LED badge above board
       const scx = left ? bx + 8 : bx - 8;
       ctx.fillStyle = '#05080d';
-      U.roundRect(ctx, scx - 19, 204, 38, 30, 5);
+      U.roundRect(ctx, scx - 24, 204, 48, 24, 5);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 1; ctx.stroke();
-      const sclock = st.shotClock != null ? Math.ceil(st.shotClock) : 14;
+      ctx.strokeStyle = U.rgba(acc, .35); ctx.lineWidth = 1; ctx.stroke();
       ctx.save();
-      ctx.font = '700 20px "Bahnschrift","Arial Narrow",sans-serif';
+      ctx.font = '700 8px "Bahnschrift","Arial Narrow",sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = sclock <= 5 ? '#ff5a3c' : '#ffb03a';
-      ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 14;
-      ctx.fillText(String(sclock), scx, 220);
+      ctx.fillStyle = acc;
+      ctx.shadowColor = acc; ctx.shadowBlur = 8;
+      ctx.fillText('AIRBALL', scx, 216);
       ctx.restore();
       // board glow strip
       g = ctx.createLinearGradient(bX, 0, bX + 40 * dir, 0);

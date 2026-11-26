@@ -19,7 +19,6 @@
     score: [0, 0],
     quarter: 1,
     clock: C.QUARTER_TIME,
-    shotClock: C.SHOT_CLOCK,
     countdownT: 0,
     deadT: 0,
     deadNext: null,
@@ -153,7 +152,6 @@
       this.score = [0, 0];
       this.quarter = 1;
       this.clock = C.QUARTER_TIME;
-      this.shotClock = C.SHOT_CLOCK;
       this.particles = [];
       this.popups = [];
       this.stats = null;
@@ -199,7 +197,6 @@
       this.score = [0, 0];
       this.quarter = 1;
       this.clock = C.QUARTER_TIME;
-      this.shotClock = C.SHOT_CLOCK;
       this.particles = [];
       this.popups = [];
       this.flash = 0; this.shake = 0; this.slow = 0;
@@ -232,7 +229,6 @@
       this.ball.vy = 0;
       this.ball.catchable = true;
       this.ball.scoreable = false;
-      this.shotClock = C.SHOT_CLOCK;
     },
 
     placePossession(offIdx){
@@ -250,7 +246,6 @@
       this.ball = this.makeBall(off.x + off.facing * 40, C.FLOOR_Y - 90, 'held', offIdx);
       this.ball.owner = off;
       off.dribblePhase = 0;
-      this.shotClock = C.SHOT_CLOCK;
       this.phase = 'live';
       this.deadT = 0;
       this.deadNext = null;
@@ -386,12 +381,6 @@
 
       if (this.phase === 'live'){
         this.clock = Math.max(0, this.clock - dt);
-        this.shotClock -= dt;
-        if (this.shotClock <= 0){
-          this.shotClock = 0;
-          this.violation();
-          return;
-        }
         this.updatePlayers(dt, true);
         this.updateBall(dt, true);
         this.updateHoopAnim(dt);
@@ -494,7 +483,7 @@
           // jump physics: POWER stat drives vertical elevation
           if (!p.grounded){
             p.z += p.vz * dt;
-            p.vz += C.GRAVITY * dt;
+            p.vz -= C.GRAVITY * dt;
             if (p.z <= 0){
               p.z = 0; p.vz = 0; p.grounded = true;
               p.landT = .12;
@@ -575,12 +564,12 @@
               grav: 0
             });
           }
-        } else if (!p.grounded) {
-          p.state = (p.state === 'block') ? 'block' : 'jump';
+        } else if (p.state === 'release' && p.stateT < .34) {
+          p.state = 'release';
         } else if (p.state === 'steal' && p.stateT < .26) {
           p.state = 'steal';
-        } else if (p.state === 'release' && p.stateT < .22) {
-          p.state = 'release';
+        } else if (!p.grounded) {
+          p.state = (p.hasBall && !p.dunk) ? 'jump' : 'block';
         } else if (p.landT > 0) {
           p.state = 'land';
         } else if (Math.abs(p.vx) > 26) {
@@ -615,13 +604,14 @@
 
     jump(p){
       const jh = (105 + p.data.attrs.pwr * 0.62) * (p.onFire ? 1.05 : 1);
-      p.vz = -Math.sqrt(2 * C.GRAVITY * jh);
+      p.vz = Math.sqrt(2 * C.GRAVITY * jh);
       p.z = Math.max(1, p.z);
       p.grounded = false;
       p.landT = 0;
       AB.Audio.jump(this.pan(p.x));
-      if (!p.hasBall && !p.dunk) p.state = 'block';
-      p.blockT = 0.42;
+      p.stateT = 0;
+      p.state = (p.hasBall && !p.dunk) ? 'jump' : 'block';
+      p.blockT = p.hasBall ? 0 : 0.42;
       this.burst(p.x, C.FLOOR_Y - 1, '#c9a274', 5, 'dust', 70);
     },
 
@@ -664,43 +654,64 @@
     directShoot(p, isJumpShot){
       if (!p.hasBall) return;
       const rimX = this.ownRim(p);
-      const dist = Math.abs(p.x - rimX);
+      // Score value is decided by where the BALL leaves the hand, not by the
+      // player's body position (they can drift during the release animation).
+      const releaseX = this.ball ? this.ball.x : p.x + p.facing * 40;
+      const dist = Math.abs(releaseX - rimX);
       const three = dist > C.THREE_DIST;
+      const underRim = dist < 84;
       const a = p.data.attrs;
 
-      // Accuracy directly derived from player SHT stat
-      const base = (a.sht / 100) * 0.94;
-      const rangeK = three ? U.clamp(1.0 - (dist - C.THREE_DIST) / 850 * 0.16, 0.82, 1.0) : 1.0;
+      // Base accuracy comes from the player's SHT rating. Low ratings are
+      // punished harder, elite shooters stay dangerous but never automatic.
+      const shtK = Math.pow(U.clamp(a.sht / 100, 0, 1), 1.5);
+      const base = 0.15 + shtK * 0.63;
+
+      // Continuous distance falloff. Anything inside ~115px is a layup, the
+      // mid-range costs real accuracy and deep shots are near impossible.
+      const d0 = Math.max(0, dist - 115);
+      const distK = U.clamp(1 - Math.pow(d0 / 640, 0.95) * 1.12, 0.02, 1);
+
+      // Defender contest (distance, verticality, block attempt, DEF rating).
       let contest = this.contestFactor(p);
       if (isJumpShot){
-        // Mid-air jump shot clears defender contest significantly
-        contest = 1 - (1 - contest) * 0.4;
+        // Elevating over the contest helps, but only a little.
+        contest = 1 - (1 - contest) * 0.45;
       }
-      const jumpBonus = isJumpShot ? 0.10 : 0.0;
-      const fire = p.onFire ? 0.08 : 0;
-      const clutch = ((this.quarter >= 4) && this.clock < 20) ? ((a.pwr / 100) * 0.06) : 0;
-      let acc = U.clamp(base * rangeK * contest + jumpBonus + fire + clutch, 0.16, 0.99);
+      const jumpBonus = isJumpShot ? 0.055 : 0;
+      const fire = p.onFire ? 0.06 : 0;
+      const clutch = ((this.quarter >= 4) && this.clock < 20) ? ((a.pwr / 100) * 0.05) : 0;
+      const acc = U.clamp(base * distK * contest + jumpBonus + fire + clutch, 0.02, 0.90);
 
       p.state = 'release';
       p.stateT = 0;
-      p.stumbleT = 0.18;
+      p.landT = 0;
+      p.blockT = 0;
       p.stats.fga++;
       const points = three ? 3 : 2;
 
       const isMake = Math.random() < acc;
       let ex = 0;
       if (isMake){
-        ex = (Math.random() - 0.5) * 8; // gentle swish inside the rim
+        ex = (Math.random() - 0.5) * 9; // gentle swish inside the rim
       } else {
-        ex = (Math.random() < 0.5 ? -1 : 1) * U.rand(28, 55); // iron miss
+        // Misses are aimed outside the 33px scoring window so they can never
+        // be counted as a make just because they were close. Under the rim the
+        // miss is biased toward open court so it can't wedge behind the board.
+        const spread = 38 + (1 - acc) * 72;
+        const courtSide = -p.attackDir;
+        const dir = Math.random() < (underRim ? .88 : .64) ? courtSide : -courtSide;
+        ex = dir * U.rand(spread, spread + 34);
       }
       const et = (Math.random() - 0.5) * 0.05;
 
-      const handX = p.x + p.facing * 24;
+      const handX = releaseX;
       const handY = C.FLOOR_Y - p.z - 1.22 * this.playerH(p);
       const tx = rimX + ex * p.attackDir;
       const ty = C.RIM_Y - 5;
-      const flight = U.clamp(0.74 + dist / 1550, 0.78, 1.16) + et;
+      // Shots released right under the rim get a steeper arc so the ball drops
+      // through the front of the hoop instead of wedging behind the board.
+      const flight = U.clamp((underRim ? 0.92 : 0.74) + dist / 1550, 0.78, 1.3) + et;
 
       const b = this.ball;
       b.state = 'shot';
@@ -723,7 +734,7 @@
       b.flash = isJumpShot ? 2 : 1;
 
       if (isJumpShot){
-        this.popup('JUMP SHOT! +10% ACC', p.x, C.FLOOR_Y - p.z - 220, '#7be8ff', 24, 0.95);
+        this.popup('JUMP SHOT!', p.x, C.FLOOR_Y - p.z - 220, '#7be8ff', 24, 0.95);
       }
       if (p.onFire){
         this.popup('HEAT CHECK!', p.x, C.FLOOR_Y - p.z - 250, '#ff9a3c', 26, 1.1);
@@ -747,7 +758,9 @@
     /* ---------------- steal with 1-second anti-spam stun ---------------- */
     trySteal(def){
       if (def.stealCd > 0 || def.stumbleT > 0) return;
-      def.stealCd = 0.5;
+      def.stealCd = 0.42;
+      def.state = 'steal';
+      def.stateT = 0;
       const off = this.players.find(p => p.hasBall);
 
       // If no opponent has ball or too far: WHIFF with 1-second stun penalty!
@@ -763,7 +776,8 @@
       }
 
       const dx = off.x - def.x;
-      const near = Math.abs(dx) < 110 && Math.abs(off.z - def.z) < 70;
+      const gap = Math.abs(dx);
+      const near = gap < 185 && Math.abs(off.z - def.z) < 105;
       if (!near){
         def.stumbleT = 1.0;
         def.vx = 0;
@@ -785,8 +799,9 @@
         return;
       }
 
-      // Steal success based on DEF stat vs handler
-      const stealChance = U.clamp(0.28 + (def.data.attrs.def - 50) / 120, 0.15, 0.70);
+      // Steal success: DEF rating plus how close you got to the handler
+      const prox = U.clamp(1.18 - gap / 250, 0.55, 1.18);
+      const stealChance = U.clamp((0.30 + (def.data.attrs.def - 50) / 115) * prox, 0.14, 0.78);
       if (Math.random() < stealChance){
         // Knock ball loose!
         const b = this.ball;
@@ -807,6 +822,8 @@
         b.spin = away * 12;
         off.pickupLock = 0.46;
         def.pickupLock = 0.12;
+        def.state = 'steal';
+        def.stateT = 0.1;
         AB.Audio.steal(this.pan(def.x));
         this.popup('STRIPPED!', off.x, C.FLOOR_Y - 190, '#9fe8ff', 28, 1.1);
         this.addShake(5);
@@ -1074,9 +1091,17 @@
           p.ballAnim = { x: b.x, y: b.y };
           b.vx = 0; b.vy = 0;
         } else if (b.state === 'held'){
-          const k = Math.abs(Math.sin(p.dribblePhase * Math.PI));
-          b.x = p.x + p.facing * 40;
-          b.y = C.FLOOR_Y - p.z - 28 - k * (86 - U.clamp(Math.abs(p.vx) * .05, 0, 14));
+          const H = this.playerH(p);
+          const airborne = !p.grounded || p.z > 6 || p.state === 'jump' || p.state === 'block' || p.state === 'release';
+          if (airborne){
+            /* ball is gripped in the shooting hand — no dribble in the air */
+            b.x = p.x + p.facing * .15 * H;
+            b.y = C.FLOOR_Y - p.z - 1.03 * H;
+          } else {
+            const k = Math.abs(Math.sin(p.dribblePhase * Math.PI));
+            b.x = p.x + p.facing * 40;
+            b.y = C.FLOOR_Y - p.z - 28 - k * (86 - U.clamp(Math.abs(p.vx) * .05, 0, 14));
+          }
           p.ballAnim = { x: b.x, y: b.y };
           b.vx = 0; b.vy = 0;
         }
@@ -1205,10 +1230,65 @@
         }
       }
 
-      // screen edges
-      if (b.x < 30 && b.vx < 0){ b.x = 30; b.vx = Math.abs(b.vx) * .5; }
-      if (b.x > C.W - 30 && b.vx > 0){ b.x = C.W - 30; b.vx = -Math.abs(b.vx) * .5; }
+      // playable bounds — never let the ball settle outside player reach
+      const BALL_L = C.COURT_L + 22, BALL_R = C.COURT_R - 22;
+      if (b.x < BALL_L){
+        b.x = BALL_L;
+        if (b.vx < 0) b.vx = Math.abs(b.vx) * .45;
+        b.vx += 26;            // ease back toward open court
+      }
+      if (b.x > BALL_R){
+        b.x = BALL_R;
+        if (b.vx > 0) b.vx = -Math.abs(b.vx) * .45;
+        b.vx -= 26;
+      }
       if (b.y < 40 && b.vy < 0){ b.y = 40; b.vy = Math.abs(b.vy) * .4; }
+
+      // dead-corner escape: a ball resting behind the backboard, on the board
+      // top, or in a corner gets nudged back toward open court.
+      const onFloor = b.y + b.r >= C.FLOOR_Y - 6;
+      const slow = Math.abs(b.vx) < 46 && Math.abs(b.vy) < 46;
+      const behindBoard = b.x < C.BOARD_L_X + 26 || b.x > C.BOARD_R_X - 26;
+      const onBoardTop = Math.abs(b.y - C.BOARD_TOP) < 30 &&
+        (Math.abs(b.x - C.BOARD_L_X) < 36 || Math.abs(b.x - C.BOARD_R_X) < 36);
+      if (slow && ((onFloor && (behindBoard || b.x < BALL_L + 40 || b.x > BALL_R - 40)) || onBoardTop)){
+        b.vx = (b.x < C.W / 2 ? 1 : -1) * 240;
+        b.vy = -360;
+        b.catchable = true;
+        b.restT = 0;
+      }
+
+      // a shot that somehow lingers is declared dead so it cannot lock the game
+      if (b.state === 'shot' && b.life > 4.5){
+        b.state = 'loose';
+        b.scoreable = false;
+        b.catchable = true;
+        if (b.shooter) b.shooter.streak = 0;
+        b.shooter = null;
+      }
+
+      // stuck watchdog — if a loose ball stops where nobody can reach it,
+      // hand it to the nearest player so play can never stall.
+      if (b.state === 'loose' && b.catchable){
+        const spd = Math.hypot(b.vx, b.vy);
+        if (spd < 34) b.restT = (b.restT || 0) + dt;
+        else b.restT = 0;
+        if (b.restT > 1.8){
+          b.restT = 0;
+          let best = null, bd = 1e9;
+          for (const p of this.players){
+            const dd = Math.abs(p.x - b.x);
+            if (dd < bd){ bd = dd; best = p; }
+          }
+          if (best){
+            b.y = Math.min(b.y, C.FLOOR_Y - b.r);
+            this.giveBall(best);
+            return;
+          }
+        }
+      } else {
+        b.restT = 0;
+      }
 
       // trail
       if (b.state === 'shot' || b.state === 'loose'){
@@ -1293,29 +1373,12 @@
       p.stumbleT = 0;
       p.dribblePhase = 0;
       p.state = 'idle';
-      // new possession -> reset shot clock if the other team had it
-      this.shotClock = C.SHOT_CLOCK;
       AB.Audio.grab(this.pan(p.x));
       this.burst(b.x, b.y, '#ffd9a3', 6, 'spark', 150);
       this.popup(p.idx === 0 ? 'P1 BALL' : 'P2 BALL', p.x, C.FLOOR_Y - 250, p.idx === 0 ? C.P1_COLOR : C.P2_COLOR, 16, .7);
     },
 
     /* ---------------- rules ---------------- */
-    violation(){
-      if (this.phase !== 'live') return;
-      AB.Audio.whistle();
-      this.popup('SHOT CLOCK', 800, 250, '#ffb03a', 36, 1.6);
-      const holder = this.players.find(p => p.hasBall);
-      const next = holder ? this.players[1 - holder.idx] : this.players[0];
-      if (holder){ holder.hasBall = false; holder.charging = false; }
-      this.phase = 'dead';
-      this.deadT = 1.5;
-      this.deadNext = () => this.placePossession(next.idx);
-      this.ball.state = 'loose';
-      this.ball.catchable = false;
-      this.crowdLevel = .5;
-    },
-
     endQuarter(){
       if (this.phase === 'break' || this.phase === 'over') return;
       this.phase = 'break';
@@ -1421,7 +1484,6 @@
         score: this.score.slice(),
         quarter: this.quarter,
         clock: this.clock,
-        shotClock: this.shotClock,
         players: this.players.map(p => ({
           name: p.data.name, short: p.data.short, num: p.data.num,
           team: p.data.abbr, score: this.score[p.idx],

@@ -26,7 +26,6 @@
 
     QUARTER_TIME: 60,
     OVERTIME_TIME: 30,
-    SHOT_CLOCK: 14,
     PICKUP_RADIUS: 58,
 
     P1_COLOR: '#37d9ff',
@@ -195,6 +194,23 @@
       style:'Softest touch in the league with legendary basketball genius.'
     })
   ];
+
+  /* per-athlete head proportions used by the face renderer */
+  const FACE = {
+    curry:  { w:.95, jaw:.98, len:1.00, eye:1.03, nose:1.00, lip:1.00, brow:.92 },
+    lebron: { w:1.06, jaw:1.12, len:.98, eye:1.00, nose:1.15, lip:1.10, brow:1.12 },
+    jordan: { w:1.00, jaw:1.04, len:1.02, eye:1.00, nose:1.02, lip:.98, brow:1.05 },
+    kobe:   { w:.98, jaw:1.02, len:1.03, eye:1.00, nose:1.00, lip:.95, brow:1.00 },
+    durant: { w:.94, jaw:.95, len:1.06, eye:.98, nose:1.06, lip:.95, brow:.96 },
+    giannis:{ w:1.00, jaw:1.08, len:1.08, eye:1.00, nose:1.20, lip:1.12, brow:1.05 },
+    doncic: { w:1.03, jaw:1.00, len:.99, eye:1.00, nose:1.05, lip:1.05, brow:.95 },
+    shaq:   { w:1.09, jaw:1.16, len:.97, eye:.98, nose:1.18, lip:1.12, brow:1.08 },
+    iverson:{ w:.93, jaw:.96, len:.99, eye:1.00, nose:.96, lip:.98, brow:.96 },
+    jokic:  { w:1.04, jaw:1.02, len:1.00, eye:.98, nose:1.12, lip:1.06, brow:.94 }
+  };
+  for (const p of AB.ROSTER){
+    p.face = Object.assign({ w:1, jaw:1, len:1, eye:1, nose:1, lip:1, brow:1 }, FACE[p.id] || {});
+  }
 
   AB.byId = id => AB.ROSTER.find(p => p.id === id);
   AB.DEFAULT_P1 = 'curry';

@@ -157,10 +157,6 @@ svg{display:block;}
 .sb-clock.low{color:#ff8a6b;animation:pulseSoft .9s infinite;}
 .sb-sub{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:10px;letter-spacing:.12em;font-weight:700;color:var(--txt-mute);}
 .sb-q{color:var(--gold);letter-spacing:.14em;}
-.sb-sep{width:1px;height:10px;background:rgba(255,255,255,.16);}
-.sb-shotlabel{font-size:8px;letter-spacing:.16em;}
-.sb-shot{color:#fff;font-size:12px;font-variant-numeric:tabular-nums;}
-.sb-shot.low{color:#ff6a4d;}
 .sb-quarters{display:flex;gap:5px;margin-top:6px;}
 .sb-quarters i{width:16px;height:3px;border-radius:2px;background:rgba(255,255,255,.14);transition:.2s;}
 .sb-quarters i.done{background:rgba(255,255,255,.45);}

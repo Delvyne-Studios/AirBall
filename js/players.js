@@ -77,6 +77,48 @@
     ctx.restore();
   }
 
+  /* shorts leg opening: a cloth tube that always points down the thigh, so
+     the leg can never swing out of the shorts */
+  function shortsSleeve(ctx, hip, leg, H, jc, back){
+    const dx = leg.ex - hip[0], dy = leg.ey - hip[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len;
+    const L = Math.min(len * .58, .140 * H);
+    const w = .068 * H * (back ? .95 : 1);
+    const base = back ? U.darken(jc.jersey, .16) : jc.jersey;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(hip[0] + ux * .01 * H, hip[1] + uy * .01 * H);
+    ctx.lineTo(hip[0] + ux * (L - .015 * H), hip[1] + uy * (L - .015 * H));
+    ctx.lineWidth = w * 2;
+    ctx.strokeStyle = base;
+    ctx.stroke();
+    /* flared hem */
+    ctx.beginPath();
+    ctx.moveTo(hip[0] + ux * (L - .030 * H), hip[1] + uy * (L - .030 * H));
+    ctx.lineTo(hip[0] + ux * L, hip[1] + uy * L);
+    ctx.lineWidth = w * 2.14;
+    ctx.strokeStyle = base;
+    ctx.stroke();
+    /* trim stripe across the hem */
+    const nx = -uy, ny = ux;
+    ctx.beginPath();
+    ctx.moveTo(hip[0] + ux * (L - .004 * H) - nx * w * 1.04, hip[1] + uy * (L - .004 * H) - ny * w * 1.04);
+    ctx.lineTo(hip[0] + ux * (L - .004 * H) + nx * w * 1.04, hip[1] + uy * (L - .004 * H) + ny * w * 1.04);
+    ctx.lineWidth = Math.max(1, .008 * H);
+    ctx.strokeStyle = back ? U.darken(jc.trim, .18) : jc.trim;
+    ctx.stroke();
+    /* cloth fold shadow along the inner side */
+    ctx.beginPath();
+    ctx.moveTo(hip[0] + ux * .05 * H - nx * w * .55, hip[1] + uy * .05 * H - ny * w * .55);
+    ctx.lineTo(hip[0] + ux * (L - .02 * H) - nx * w * .55, hip[1] + uy * (L - .02 * H) - ny * w * .55);
+    ctx.lineWidth = Math.max(1, .014 * H);
+    ctx.strokeStyle = 'rgba(0,0,0,.16)';
+    if (!back) ctx.stroke();
+    ctx.restore();
+  }
+
   function shoe(ctx, x, y, ang, d, s, dark){
     const c1 = d.colors.jersey, c2 = d.colors.trim;
     ctx.save();
@@ -178,48 +220,7 @@
     ctx.restore();
 
     // beard / stubble
-    if (d.facial !== 'none'){
-      ctx.save();
-      const bAlpha = d.facial === 'stubble' ? .28 : .92;
-      ctx.globalAlpha = bAlpha;
-      ctx.fillStyle = d.beard || '#1c1410';
-      if (d.facial === 'mj_mustache'){
-        // Jordan's iconic 90s trim mustache
-        ctx.beginPath();
-        ctx.ellipse(rx * .52, ry * .40, rx * .28, ry * .08, .12, 0, TAU);
-        ctx.fill();
-      } else if (d.facial === 'full_beard'){
-        // LeBron's thick king beard
-        ctx.beginPath();
-        ctx.moveTo(-rx * .84, ry * .15);
-        ctx.bezierCurveTo(-rx * .94, ry * .65, -rx * .58, ry * 1.02, 0, ry * 1.04);
-        ctx.bezierCurveTo(rx * .55, ry * 1.02, rx * .82, ry * .84, rx * .84, ry * .50);
-        ctx.bezierCurveTo(rx * .60, ry * .66, rx * .2, ry * .7, rx * .05, ry * .58);
-        ctx.bezierCurveTo(-rx * .2, ry * .50, -rx * .5, ry * .50, -rx * .84, ry * .15);
-        ctx.closePath(); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(rx * .52, ry * .40, rx * .32, ry * .11, .1, 0, TAU); ctx.fill();
-      } else if (d.facial === 'short_beard' || d.facial === 'beard' || d.facial === 'stubble'){
-        ctx.beginPath();
-        ctx.moveTo(-rx * .82, ry * .2);
-        ctx.bezierCurveTo(-rx * .9, ry * .66, -rx * .55, ry * .98, 0, ry * 1.0);
-        ctx.bezierCurveTo(rx * .5, ry * .98, rx * .78, ry * .8, rx * .8, ry * .52);
-        ctx.bezierCurveTo(rx * .55, ry * .66, rx * .2, ry * .7, rx * .05, ry * .6);
-        ctx.bezierCurveTo(-rx * .2, ry * .52, -rx * .5, ry * .52, -rx * .82, ry * .2);
-        ctx.closePath();
-        ctx.fill();
-      }
-      if (d.facial === 'goatee' || d.facial === 'short_beard'){
-        // moustache
-        ctx.beginPath();
-        ctx.ellipse(rx * .5, ry * .42, rx * .3, ry * .1, .1, 0, TAU);
-        ctx.fill();
-        // chin patch
-        ctx.beginPath();
-        ctx.ellipse(rx * .3, ry * .76, rx * .38, ry * .2, .05, 0, TAU);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
+    facialHairSide(ctx, rx, ry, d);
 
     // hair
     sideHair(ctx, rx, ry, d, opt.hairKick || 0);
@@ -389,33 +390,39 @@
 
     if (st === 'run'){
       const ph = p.runPhase;
-      P.lean = .17 + spd * .08;
-      P.crouch = .02 + Math.abs(Math.sin(ph)) * .014;
-      const stride = (.11 + spd * .10);
-      P.ff = [-Math.cos(ph) * stride, -.03 - Math.max(0, Math.sin(ph)) * .12];
-      P.bf = [Math.cos(ph) * stride, -.03 - Math.max(0, Math.sin(ph + Math.PI)) * .12];
-      P.fh = [-.05 + Math.sin(ph) * .28, -.5 + Math.sin(ph) * .05];
-      P.bh = [-.05 - Math.sin(ph) * .28, -.5 - Math.sin(ph) * .05];
-      P.headTilt = .03;
+      const s1 = Math.sin(ph), c1 = Math.cos(ph);
+      P.lean = .15 + spd * .09;
+      P.crouch = .026 + Math.abs(s1) * .010;
+      const stride = .095 + spd * .085;
+      const lift = .05 + spd * .085;
+      /* near leg drives forward with the swing, far leg mirrors it */
+      P.ff = [c1 * stride + .015, -.03 - Math.max(0, s1) * lift];
+      P.bf = [-c1 * stride - .015, -.03 - Math.max(0, -s1) * lift];
+      P.fh = [-.03 - c1 * (.15 + spd * .10), -.58 + Math.abs(s1) * .03];
+      P.bh = [-.03 + c1 * (.15 + spd * .10), -.58 - Math.abs(s1) * .03];
+      P.headTilt = .05;
     } else if (st === 'jump'){
+      /* jumping WITH the ball: ball raised in the shooting hand */
       P.crouch = .0;
-      P.ff = [.12, -.38];
-      P.bf = [-.14, -.32];
-      P.fh = [.14, -1.02];
-      P.bh = [-.04, -.96];
-      P.lean = .06;
-      P.headTilt = -.08;
+      P.lean = .04;
+      P.ff = [.10, -.30];
+      P.bf = [-.13, -.24];
+      P.fh = [.15, -1.06];
+      P.bh = [.01, -.70];
+      P.headTilt = -.06;
     } else if (st === 'release'){
-      // High-arching professional jump-shot release form with wrist snap
-      const k = U.clamp(p.stateT / .22, 0, 1);
-      P.crouch = .0;
-      P.lean = .02;
-      P.ff = [.08, p.grounded ? -.03 : -.26];
-      P.bf = [-.07, p.grounded ? -.03 : -.24];
-      P.fh = [.18, -1.18 - Math.sin(k * Math.PI) * .06]; // extended release arm
-      P.bh = [.02, -1.0]; // guide hand
+      /* shooting form: gather, extend, wrist snap */
+      const k = U.clamp(p.stateT / .30, 0, 1);
+      const ext = U.clamp(k * 3, 0, 1);
+      const snap = Math.sin(U.clamp((k - .18) / .55, 0, 1) * Math.PI) * .04;
+      P.crouch = p.grounded ? .035 * (1 - ext) : 0;
+      P.lean = -.03 + .05 * (1 - ext);
+      P.ff = p.grounded ? [.075, -.03] : [.10, -.28];
+      P.bf = p.grounded ? [-.085, -.03] : [-.14, -.22];
+      P.fh = [.16, -.54 - (.70 + snap) * ext];
+      P.bh = [.035, -.50 - .48 * ext];
       P.headTilt = -.16;
-      P.mouth = .35;
+      P.mouth = .3;
     } else if (st === 'dunk'){
       // Multi-phase authentic NBA rim-shattering slam
       const k = p.dunk ? U.clamp(p.dunk.t / p.dunk.dur, 0, 1) : 0;
@@ -485,13 +492,15 @@
       P.bh = [-.06, -.45];
       P.headTilt = -.08;
     } else if (st === 'block'){
-      P.lean = -.04;
+      /* defensive contest: both hands high, legs scissored */
+      const k = U.clamp((p.stateT || 0) / .14, 0, 1);
+      P.lean = -.05;
       P.crouch = 0;
-      P.ff = [.10, -.30];
-      P.bf = [-.12, -.26];
-      P.fh = [.14, -1.12];
-      P.bh = [-.06, -1.06];
-      P.headTilt = -.06;
+      P.ff = [.16, -.03 - .30 * k];
+      P.bf = [-.20, -.03 - .16 * k];
+      P.fh = [.27, -.60 - .36 * k];
+      P.bh = [-.23, -.58 - .34 * k];
+      P.headTilt = -.10;
     } else if (st === 'stumble'){
       // 1-second dizzy stun wobble
       const wobble = Math.sin(p.stateT * 9) * .14;
@@ -554,7 +563,7 @@
     }
 
     // dribbling arm follows ball
-    if (p.hasBall && (st === 'idle' || st === 'run' || st === 'land') && p.ballAnim){
+    if (p.hasBall && (st === 'idle' || st === 'run' || st === 'land') && p.ballAnim && p.grounded){
       const H = C.PLAYER_H * p.data.body.h;
       const bx = ((p.ballAnim.x - p.x) * p.facing) / H;
       const by = (p.ballAnim.y - (C.FLOOR_Y - p.z)) / H;
@@ -649,9 +658,25 @@
     hand(ctx, armBik.hx, armBik.hy, .028 * H, U.darken(skin, .04), shade, null);
 
     /* ---- back leg ---- */
-    limb(ctx, hipB[0], hipB[1], legB.ex, legB.ey, .06 * H, .042 * H, U.darken(skin, .12), shade, light);
-    limb(ctx, legB.ex, legB.ey, legB.hx, legB.hy, .041 * H, .027 * H, U.darken(skin, .08), shade, light);
+    limb(ctx, hipB[0], hipB[1], legB.ex, legB.ey, .06 * H, .042 * H, U.darken(skin, .22), shade, light);
+    limb(ctx, legB.ex, legB.ey, legB.hx, legB.hy, .041 * H, .027 * H, U.darken(skin, .16), shade, light);
     shoe(ctx, legB.hx, legB.hy, Math.atan2(legB.hx - legB.ex, legB.hy - legB.ey) * .55, d, s, true);
+    shortsSleeve(ctx, hipB, legB, H, d.colors, true);
+
+    /* ---- front leg (drawn before the shorts so the thigh is covered) ---- */
+    limb(ctx, hipF[0], hipF[1], legF.ex, legF.ey, .062 * H, .044 * H, skin, shade, light);
+    // knee pad hint / leg shading
+    limb(ctx, legF.ex, legF.ey, legF.hx, legF.hy, .042 * H, .028 * H, skin, shade, light);
+    if (d.body.build > 1.05){
+      // muscular calf highlight
+      ctx.save();
+      ctx.globalAlpha = .18;
+      U.ellipse(ctx, (legF.ex + legF.hx) / 2 - .012 * H, (legF.ey + legF.hy) / 2, .022 * H, .05 * H);
+      ctx.fillStyle = light; ctx.fill();
+      ctx.restore();
+    }
+    shoe(ctx, legF.hx, legF.hy, Math.atan2(legF.hx - legF.ex, legF.hy - legF.ey) * .55, d, s, false);
+    shortsSleeve(ctx, hipF, legF, H, d.colors, false);
 
     /* ---- torso ---- */
     ctx.save();
@@ -686,6 +711,55 @@
     jg.addColorStop(.5, jc.jersey);
     jg.addColorStop(1, U.lighten(jc.jersey, .12));
     ctx.fillStyle = jg; ctx.fill();
+
+    // fabric form + folds — same lighting language as the face models
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(-.095 * H, .05 * H);
+    ctx.lineTo(-.105 * H, -.20 * H);
+    ctx.bezierCurveTo(-.11 * H, torsoTop + .01 * H, -.085 * H, torsoTop - .01 * H, -.046 * H, torsoTop - .005 * H);
+    ctx.quadraticCurveTo(-.02 * H, torsoTop + .045 * H, .015 * H, torsoTop + .04 * H);
+    ctx.quadraticCurveTo(.055 * H, torsoTop + .035 * H, .075 * H, torsoTop - .002 * H);
+    ctx.bezierCurveTo(.10 * H, torsoTop + .02 * H, .108 * H, -.19 * H, .098 * H, .05 * H);
+    ctx.quadraticCurveTo(0, .075 * H, -.095 * H, .05 * H);
+    ctx.closePath();
+    ctx.clip();
+    // cool right-side falloff
+    const fg = ctx.createLinearGradient(-.1 * H, 0, .11 * H, 0);
+    fg.addColorStop(0, 'rgba(255,255,255,0)');
+    fg.addColorStop(.62, 'rgba(255,255,255,0)');
+    fg.addColorStop(1, 'rgba(0,0,0,.30)');
+    ctx.fillStyle = fg;
+    ctx.fillRect(-.12 * H, -.3 * H, .24 * H, .38 * H);
+    // chest key light
+    const rg = ctx.createRadialGradient(-.035 * H, -.15 * H, .005 * H, -.035 * H, -.15 * H, .12 * H);
+    rg.addColorStop(0, 'rgba(255,255,255,.20)');
+    rg.addColorStop(.6, 'rgba(255,255,255,.06)');
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(-.12 * H, -.3 * H, .24 * H, .38 * H);
+    // folds: dark valley + light ridge
+    ctx.lineCap = 'round';
+    const folds = [
+      [-.072, -.05, -.050, .045, .012, .15],
+      [ .048, -.14,  .074, .010, .009, .13],
+      [-.018, .010,  .012, .062, .013, .11]
+    ];
+    for (const f of folds){
+      ctx.beginPath();
+      ctx.moveTo(f[0] * H, f[1] * H);
+      ctx.quadraticCurveTo((f[0] + f[2]) * .5 * H + .006 * H, (f[1] + f[3]) * .5 * H, f[2] * H, f[3] * H);
+      ctx.strokeStyle = 'rgba(0,0,0,' + f[5] + ')';
+      ctx.lineWidth = f[4] * H;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(f[0] * H + .003 * H, f[1] * H);
+      ctx.quadraticCurveTo((f[0] + f[2]) * .5 * H + .009 * H, (f[1] + f[3]) * .5 * H, f[2] * H + .002 * H, f[3] * H);
+      ctx.strokeStyle = 'rgba(255,255,255,.08)';
+      ctx.lineWidth = f[4] * H * .45;
+      ctx.stroke();
+    }
+    ctx.restore();
 
     // jersey trim (side + neck)
     ctx.save();
@@ -722,54 +796,27 @@
     ctx.fillText(d.num, 0, 0);
     ctx.restore();
 
-    // shorts
+    // shorts hip block — leg openings are drawn later so they follow the thighs
     ctx.beginPath();
-    ctx.moveTo(-.098 * H, .045 * H);
-    ctx.lineTo(-.112 * H, .16 * H);
-    ctx.quadraticCurveTo(-.10 * H, .20 * H, -.065 * H, .2 * H);
-    ctx.lineTo(-.02 * H, .19 * H);
-    ctx.lineTo(0, .125 * H);
-    ctx.lineTo(.02 * H, .19 * H);
-    ctx.lineTo(.068 * H, .2 * H);
-    ctx.quadraticCurveTo(.108 * H, .20 * H, .115 * H, .16 * H);
-    ctx.lineTo(.098 * H, .045 * H);
+    ctx.moveTo(-.098 * H, .040 * H);
+    ctx.lineTo(-.108 * H, .118 * H);
+    ctx.quadraticCurveTo(-.100 * H, .152 * H, -.066 * H, .150 * H);
+    ctx.lineTo(-.016 * H, .132 * H);
+    ctx.quadraticCurveTo(0, .126 * H, .016 * H, .132 * H);
+    ctx.lineTo(.068 * H, .150 * H);
+    ctx.quadraticCurveTo(.102 * H, .152 * H, .110 * H, .118 * H);
+    ctx.lineTo(.098 * H, .040 * H);
     ctx.closePath();
     const sg = ctx.createLinearGradient(-.11 * H, 0, .11 * H, 0);
     sg.addColorStop(0, U.darken(jc.jersey, .34));
     sg.addColorStop(.55, jc.jersey);
     sg.addColorStop(1, U.lighten(jc.jersey, .08));
     ctx.fillStyle = sg; ctx.fill();
-    // short trim
-    ctx.strokeStyle = jc.trim;
-    ctx.lineWidth = .012 * H;
-    ctx.globalAlpha = .9;
-    ctx.beginPath();
-    ctx.moveTo(.07 * H, .055 * H);
-    ctx.lineTo(.085 * H, .185 * H);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-.075 * H, .058 * H);
-    ctx.lineTo(-.09 * H, .185 * H);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
     // waistband
     ctx.fillStyle = 'rgba(0,0,0,.22)';
-    ctx.fillRect(-.098 * H, .04 * H, .196 * H, .022 * H);
+    ctx.fillRect(-.098 * H, .034 * H, .196 * H, .022 * H);
     ctx.restore();
 
-    /* ---- front leg ---- */
-    limb(ctx, hipF[0], hipF[1], legF.ex, legF.ey, .062 * H, .044 * H, skin, shade, light);
-    // knee pad hint / leg shading
-    limb(ctx, legF.ex, legF.ey, legF.hx, legF.hy, .042 * H, .028 * H, skin, shade, light);
-    if (d.body.build > 1.05){
-      // muscular calf highlight
-      ctx.save();
-      ctx.globalAlpha = .18;
-      U.ellipse(ctx, (legF.ex + legF.hx) / 2 - .012 * H, (legF.ey + legF.hy) / 2, .022 * H, .05 * H);
-      ctx.fillStyle = light; ctx.fill();
-      ctx.restore();
-    }
-    shoe(ctx, legF.hx, legF.hy, Math.atan2(legF.hx - legF.ex, legF.hy - legF.ey) * .55, d, s, false);
 
     /* ---- head + neck ---- */
     const neckX = shX + .012 * H;
@@ -793,19 +840,243 @@
   /* ------------------------------------------------------------
      HEAD — front (portraits)
      ------------------------------------------------------------ */
-  function skullPath(ctx, rx, ry){
+  function skullPath(ctx, rx, ry, jaw = 1){
+    const jx = rx * jaw;
     ctx.beginPath();
     ctx.moveTo(0, -ry * 1.02);
     ctx.bezierCurveTo(rx * .62, -ry * 1.02, rx * 1.0, -ry * .64, rx * 1.0, -ry * .1);
-    ctx.bezierCurveTo(rx * 1.0, ry * .3, rx * .86, ry * .52, rx * .62, ry * .72);
-    ctx.bezierCurveTo(rx * .42, ry * .92, rx * .2, ry * 1.0, 0, ry * 1.0);
-    ctx.bezierCurveTo(-rx * .3, ry * 1.0, -rx * .66, ry * .86, -rx * .84, ry * .58);
-    ctx.bezierCurveTo(-rx * 1.0, ry * .3, -rx * 1.0, -ry * .15, -rx * .99, -ry * .2);
+    ctx.bezierCurveTo(rx * 1.0, ry * .04, jx * .96, ry * .30, jx * .86, ry * .52);
+    ctx.bezierCurveTo(jx * .70, ry * .78, jx * .38, ry * .96, 0, ry * 1.0);
+    ctx.bezierCurveTo(-jx * .38, ry * .96, -jx * .70, ry * .78, -jx * .86, ry * .52);
+    ctx.bezierCurveTo(-jx * .96, ry * .30, -rx * 1.0, ry * .04, -rx * 1.0, -ry * .1);
+    ctx.bezierCurveTo(-rx * 1.0, -ry * .15, -rx * .99, -ry * .2, -rx * .99, -ry * .2);
     ctx.bezierCurveTo(-rx * .97, -ry * .8, -rx * .55, -ry * 1.02, 0, -ry * 1.02);
     ctx.closePath();
   }
 
+  /* ------------------------------------------------------------
+     deterministic noise — stable beard/hair texture per athlete
+     ------------------------------------------------------------ */
+  function hashStr(str){
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function seededRand(seed){
+    let s = seed >>> 0;
+    return function(){
+      s = (s + 0x6D2B79F5) >>> 0;
+      let t = s;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /* ------------------------------------------------------------
+     FACIAL HAIR — layered, textured, jaw-hugging (front view)
+     ------------------------------------------------------------ */
+  function facialHairFront(ctx, rx, ry, my, d){
+    const style = d.facial;
+    if (!style || style === 'none') return;
+    const bc = d.beard || '#1c1410';
+    const dark = U.darken(bc, .42);
+    const lite = U.lighten(bc, .34);
+    const rnd = seededRand(hashStr((d.id || d.name || 'air') + 'beard'));
+
+    // silhouette of the main beard mass (chin + jaw)
+    const massPath = () => {
+      ctx.beginPath();
+      if (style === 'full_beard'){
+        ctx.moveTo(-rx * .97, ry * .02);
+        ctx.bezierCurveTo(-rx * 1.02, ry * .56, -rx * .86, ry * .94, -rx * .46, ry * 1.09);
+        ctx.bezierCurveTo(-rx * .22, ry * 1.16, rx * .22, ry * 1.16, rx * .46, ry * 1.09);
+        ctx.bezierCurveTo(rx * .86, ry * .94, rx * 1.02, ry * .56, rx * .97, ry * .02);
+        ctx.bezierCurveTo(rx * .80, ry * .30, rx * .52, ry * .40, rx * .24, ry * .40);
+        ctx.bezierCurveTo(rx * .08, ry * .40, -rx * .08, ry * .40, -rx * .24, ry * .40);
+        ctx.bezierCurveTo(-rx * .52, ry * .40, -rx * .80, ry * .30, -rx * .97, ry * .02);
+      } else if (style === 'short_beard'){
+        ctx.moveTo(-rx * .92, ry * .14);
+        ctx.bezierCurveTo(-rx * .96, ry * .66, -rx * .74, ry * 1.0, -rx * .34, ry * 1.08);
+        ctx.bezierCurveTo(-rx * .12, ry * 1.12, rx * .12, ry * 1.12, rx * .34, ry * 1.08);
+        ctx.bezierCurveTo(rx * .74, ry * 1.0, rx * .96, ry * .66, rx * .92, ry * .14);
+        ctx.bezierCurveTo(rx * .72, ry * .44, rx * .42, ry * .54, 0, ry * .54);
+        ctx.bezierCurveTo(-rx * .42, ry * .54, -rx * .72, ry * .44, -rx * .92, ry * .14);
+      } else if (style === 'stubble'){
+        ctx.moveTo(-rx * .90, ry * .18);
+        ctx.bezierCurveTo(-rx * .94, ry * .74, -rx * .66, ry * 1.02, 0, ry * 1.04);
+        ctx.bezierCurveTo(rx * .66, ry * 1.02, rx * .94, ry * .74, rx * .90, ry * .18);
+        ctx.bezierCurveTo(rx * .70, ry * .50, rx * .40, ry * .60, 0, ry * .60);
+        ctx.bezierCurveTo(-rx * .40, ry * .60, -rx * .70, ry * .50, -rx * .90, ry * .18);
+      } else if (style === 'goatee'){
+        ctx.ellipse(0, ry * .83, rx * .37, ry * .27, 0, 0, TAU);
+      } else {
+        return; // mj_mustache has no mass
+      }
+      ctx.closePath();
+    };
+
+    // main mass, clipped and textured
+    if (style !== 'mj_mustache'){
+      ctx.save();
+      massPath();
+      ctx.clip();
+
+      const baseA = style === 'stubble' ? .34 : .96;
+      const g = ctx.createLinearGradient(0, ry * .25, 0, ry * 1.12);
+      g.addColorStop(0, U.rgba(bc, style === 'stubble' ? .10 : .55));
+      g.addColorStop(.28, U.rgba(bc, baseA));
+      g.addColorStop(.75, U.rgba(dark, baseA));
+      g.addColorStop(1, U.rgba(U.darken(bc, .6), baseA));
+      ctx.fillStyle = g;
+      ctx.fillRect(-rx * 1.15, ry * .2, rx * 2.3, ry * 1.05);
+
+      // short strand texture following the jaw toward the chin
+      const strands = style === 'stubble' ? 90 : 64;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < strands; i++){
+        const sx = -rx * .96 + rnd() * rx * 1.92;
+        const sy = ry * (.40 + rnd() * .62);
+        const len = ry * (.035 + rnd() * .12);
+        const bend = (rnd() - .5) * rx * .07;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(sx + bend * .5, sy + len * .6, sx + bend, sy + len);
+        ctx.strokeStyle = rnd() < .5
+          ? U.rgba(lite, .14 + rnd() * .22)
+          : U.rgba(dark, .18 + rnd() * .26);
+        ctx.lineWidth = Math.max(.55, rx * (style === 'stubble' ? .012 : .022));
+        ctx.stroke();
+      }
+
+      // cheek-line fade so the top edge never reads as a hard cut
+      const fade = ctx.createLinearGradient(0, ry * .34, 0, ry * .62);
+      fade.addColorStop(0, U.rgba(bc, .0));
+      fade.addColorStop(1, U.rgba(bc, .0));
+      if (style !== 'stubble'){
+        fade.addColorStop(.5, U.rgba(bc, .0));
+      }
+      // soft edge highlight along the jaw
+      ctx.globalAlpha = .18;
+      ctx.fillStyle = lite;
+      ctx.beginPath();
+      ctx.ellipse(0, ry * .82, rx * .72, ry * .30, 0, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    }
+
+    // moustache — two wings with a centre part, sitting above the lip
+    const top = my - ry * .075;
+    ctx.save();
+    for (const s of [-1, 1]){
+      ctx.beginPath();
+      ctx.moveTo(s * rx * .015, top - ry * .015);
+      ctx.quadraticCurveTo(s * rx * .14, top - ry * .05, s * rx * .30, top + ry * .005);
+      ctx.quadraticCurveTo(s * rx * .22, my + ry * .005, s * rx * .015, my - ry * .02);
+      ctx.closePath();
+      ctx.fillStyle = U.rgba(bc, style === 'stubble' ? .42 : .97);
+      ctx.fill();
+    }
+    // centre groove
+    ctx.beginPath();
+    ctx.moveTo(0, top - ry * .01);
+    ctx.lineTo(0, my - ry * .02);
+    ctx.strokeStyle = U.rgba(dark, .35);
+    ctx.lineWidth = Math.max(.7, rx * .02);
+    ctx.stroke();
+    ctx.restore();
+
+    // subtle jaw stubble for goatee styles
+    if (style === 'goatee'){
+      ctx.save();
+      ctx.globalAlpha = .26;
+      ctx.fillStyle = bc;
+      ctx.beginPath();
+      ctx.moveTo(-rx * .82, ry * .34);
+      ctx.quadraticCurveTo(0, ry * .96, rx * .82, ry * .34);
+      ctx.lineTo(rx * .74, ry * .24);
+      ctx.quadraticCurveTo(0, ry * .80, -rx * .74, ry * .24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  /* ------------------------------------------------------------
+     FACIAL HAIR — side profile
+     ------------------------------------------------------------ */
+  function facialHairSide(ctx, rx, ry, d){
+    const style = d.facial;
+    if (!style || style === 'none') return;
+    const bc = d.beard || '#1c1410';
+    const dark = U.darken(bc, .42);
+    const lite = U.lighten(bc, .32);
+    const rnd = seededRand(hashStr((d.id || d.name || 'air') + 'side'));
+
+    const mass = () => {
+      ctx.beginPath();
+      if (style === 'full_beard' || style === 'short_beard'){
+        ctx.moveTo(-rx * .84, ry * .10);
+        ctx.bezierCurveTo(-rx * .90, ry * .66, -rx * .54, ry * 1.02, 0, ry * 1.05);
+        ctx.bezierCurveTo(rx * .58, ry * 1.02, rx * .86, ry * .82, rx * .90, ry * .46);
+        ctx.bezierCurveTo(rx * .62, ry * .64, rx * .26, ry * .70, rx * .04, ry * .58);
+        ctx.bezierCurveTo(-rx * .24, ry * .52, -rx * .56, ry * .52, -rx * .84, ry * .10);
+      } else if (style === 'stubble'){
+        ctx.moveTo(-rx * .82, ry * .18);
+        ctx.bezierCurveTo(-rx * .88, ry * .70, -rx * .52, ry * 1.0, 0, ry * 1.02);
+        ctx.bezierCurveTo(rx * .54, ry * 1.0, rx * .84, ry * .80, rx * .86, ry * .50);
+        ctx.bezierCurveTo(rx * .58, ry * .66, rx * .22, ry * .70, rx * .04, ry * .60);
+        ctx.bezierCurveTo(-rx * .24, ry * .54, -rx * .56, ry * .54, -rx * .82, ry * .18);
+      } else if (style === 'goatee'){
+        ctx.ellipse(rx * .30, ry * .78, rx * .40, ry * .24, .12, 0, TAU);
+      } else {
+        return;
+      }
+      ctx.closePath();
+    };
+
+    if (style !== 'mj_mustache'){
+      ctx.save();
+      mass();
+      ctx.clip();
+      const baseA = style === 'stubble' ? .32 : .95;
+      const g = ctx.createLinearGradient(0, ry * .3, 0, ry * 1.05);
+      g.addColorStop(0, U.rgba(bc, baseA * .55));
+      g.addColorStop(.35, U.rgba(bc, baseA));
+      g.addColorStop(1, U.rgba(dark, baseA));
+      ctx.fillStyle = g;
+      ctx.fillRect(-rx * 1.1, ry * .2, rx * 2.2, ry * 1.0);
+      ctx.lineCap = 'round';
+      const strands = style === 'stubble' ? 55 : 40;
+      for (let i = 0; i < strands; i++){
+        const sx = -rx * .8 + rnd() * rx * 1.6;
+        const sy = ry * (.45 + rnd() * .52);
+        const len = ry * (.04 + rnd() * .11);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(sx + (rnd() - .5) * rx * .05, sy + len * .6, sx + (rnd() - .5) * rx * .08, sy + len);
+        ctx.strokeStyle = rnd() < .5 ? U.rgba(lite, .16 + rnd() * .2) : U.rgba(dark, .2 + rnd() * .22);
+        ctx.lineWidth = Math.max(.55, rx * (style === 'stubble' ? .014 : .024));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // moustache over the upper lip
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(rx * .10, ry * .40);
+    ctx.quadraticCurveTo(rx * .52, ry * .33, rx * .86, ry * .44);
+    ctx.quadraticCurveTo(rx * .56, ry * .56, rx * .10, ry * .50);
+    ctx.closePath();
+    ctx.fillStyle = U.rgba(bc, style === 'stubble' ? .40 : .96);
+    ctx.fill();
+    ctx.restore();
+  }
+
   function frontHead(ctx, cx, cy, R, d, opt = {}){
+    if (AB.Face && AB.Face.drawHead){ AB.Face.drawHead(ctx, cx, cy, R, d, opt); return; }
     const skin = d.skin, shade = d.skinShade, light = d.skinLight;
     const rx = R, ry = R * 1.24;
     ctx.save();
@@ -1294,6 +1565,63 @@
     ctx.beginPath();
     ctx.ellipse(cx - shW * .35, shY + R * .55, R * .5, R * 1.1, .25, 0, TAU);
     ctx.fill();
+
+    // ---- fabric folds / cylindrical body shading (matches the face light) ----
+    ctx.globalAlpha = 1;
+    // broad cool shadow down the right side
+    const shg = ctx.createLinearGradient(cx + shW * .1, 0, cx + shW * .98, 0);
+    shg.addColorStop(0, 'rgba(0,0,0,0)');
+    shg.addColorStop(1, 'rgba(0,0,0,.34)');
+    ctx.fillStyle = shg;
+    ctx.fillRect(cx, shY - R * .3, shW, H);
+    // warm key highlight on the upper-left chest
+    const kg = ctx.createRadialGradient(cx - shW * .3, shY + R * .25, R * .05, cx - shW * .3, shY + R * .25, R * 1.2);
+    kg.addColorStop(0, 'rgba(255,255,255,.18)');
+    kg.addColorStop(.55, 'rgba(255,255,255,.05)');
+    kg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = kg;
+    ctx.fillRect(cx - shW, shY - R * .3, shW * 2, H);
+
+    // folds: a dark valley paired with a thin light ridge
+    ctx.lineCap = 'round';
+    const folds = [
+      [-.46, .35, -.28, .95, -.18],
+      [ .42, .30,  .34, .98,  .16],
+      [-.10, .50,  .02, 1.02,  .20],
+      [ .62, .55,  .52, 1.02,  .22],
+      [-.66, .70,  -.60, 1.02, .20]
+    ];
+    for (const f of folds){
+      const x0 = f[0], y0 = f[1], x1 = f[2], y1 = f[3], wf = f[4];
+      ctx.beginPath();
+      ctx.moveTo(cx + x0 * shW, shY + y0 * R);
+      ctx.quadraticCurveTo(cx + (x0 + x1) * .5 * shW + R * .05, shY + (y0 + y1) * .5 * R, cx + x1 * shW, shY + y1 * R);
+      ctx.strokeStyle = 'rgba(0,0,0,.16)';
+      ctx.lineWidth = R * Math.abs(wf) * .25;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx + x0 * shW + R * .04, shY + y0 * R);
+      ctx.quadraticCurveTo(cx + (x0 + x1) * .5 * shW + R * .09, shY + (y0 + y1) * .5 * R, cx + x1 * shW + R * .03, shY + y1 * R);
+      ctx.strokeStyle = 'rgba(255,255,255,.07)';
+      ctx.lineWidth = R * Math.abs(wf) * .12;
+      ctx.stroke();
+    }
+
+    // shoulder seams
+    for (const s of [-1, 1]){
+      ctx.beginPath();
+      ctx.moveTo(cx + s * neckW * .95, shY - R * .05);
+      ctx.quadraticCurveTo(cx + s * shW * .55, shY - R * .16, cx + s * shW * .86, shY + R * .16);
+      ctx.strokeStyle = 'rgba(0,0,0,.20)';
+      ctx.lineWidth = Math.max(1.4, R * .028);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx + s * neckW * .95, shY - R * .085);
+      ctx.quadraticCurveTo(cx + s * shW * .55, shY - R * .195, cx + s * shW * .86, shY + R * .13);
+      ctx.strokeStyle = 'rgba(255,255,255,.10)';
+      ctx.lineWidth = Math.max(1, R * .018);
+      ctx.stroke();
+    }
     ctx.restore();
 
     // neckline trim
@@ -1322,8 +1650,10 @@
     ctx.save();
     ctx.font = `700 ${R * 1.22}px "Bahnschrift","Arial Narrow",sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(0,0,0,.28)';
-    ctx.fillText(d.num, cx + 2, shY + R * 1.32 + 2);
+    ctx.fillStyle = 'rgba(0,0,0,.30)';
+    ctx.fillText(d.num, cx + 2.5, shY + R * 1.32 + 2.5);
+    ctx.fillStyle = 'rgba(255,255,255,.16)';
+    ctx.fillText(d.num, cx - 1.5, shY + R * 1.3 - 1.5);
     ctx.fillStyle = jc.text;
     ctx.fillText(d.num, cx, shY + R * 1.3);
     ctx.restore();

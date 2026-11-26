@@ -47,15 +47,12 @@
     this.drawReflections(ctx, t);
 
     // ---- hoops ----
-    const sc = (this.phase === 'live' || this.phase === 'dead' || this.phase === 'countdown') ? Math.ceil(this.shotClock) : 14;
     Art.drawHoop(ctx, true, t, {
-      shotClock: sc,
       netKick: this.hoops[0].netKick,
       netSide: this.hoops[0].netSide,
       rimFlash: this.hoops[0].rimFlash
     });
     Art.drawHoop(ctx, false, t, {
-      shotClock: sc,
       netKick: this.hoops[1].netKick,
       netSide: this.hoops[1].netSide,
       rimFlash: this.hoops[1].rimFlash
@@ -302,9 +299,6 @@
   Engine.drawCourtUI = function(ctx, t){
     for (const p of this.players){
       const H = this.playerH(p);
-      const key = p.idx === 0 ? 'F' : 'L';
-      const jumpKey = p.idx === 0 ? 'W' : '↑';
-      const col = p.idx === 0 ? C.P1_COLOR : C.P2_COLOR;
 
       // Stun visual indicator (stars halo & timer)
       if (p.stumbleT > 0){
@@ -335,73 +329,6 @@
         ctx.stroke();
         U.text(ctx, stunLabel, 0, -15, { size: 12, weight: 800, color: '#fff' });
         ctx.restore();
-      }
-
-      // Ball handler prompts
-      if (p.hasBall && !p.dunk && p.stumbleT <= 0){
-        const inDunkRange = p.grounded && (this.distToRim(p) < this.dunkDist(p));
-        const pulse = .5 + .5 * Math.sin(t * 7);
-        const yy = C.FLOOR_Y - p.z - H - 76;
-        ctx.save();
-
-        if (inDunkRange){
-          // Dunk prompt
-          ctx.globalAlpha = .90 + pulse * .10;
-          const label = `${key}  SLAM DUNK`;
-          ctx.font = '700 15px "Bahnschrift","Arial Narrow",sans-serif';
-          const tw = ctx.measureText(label).width + 28;
-          U.roundRect(ctx, p.x - tw / 2, yy - 15, tw, 30, 8);
-          ctx.fillStyle = 'rgba(6,10,17,.85)';
-          ctx.fill();
-          ctx.strokeStyle = '#ff7a1a';
-          ctx.lineWidth = 2;
-          ctx.shadowColor = '#ff7a1a';
-          ctx.shadowBlur = 14;
-          ctx.stroke();
-          U.text(ctx, label, p.x, yy + 1, { size: 15, weight: 800, color: '#ffb347', shadow: '#ff7a1a', blur: 10 });
-        } else if (!p.grounded){
-          // Mid-air Jump Shot prompt (boosted!)
-          ctx.globalAlpha = .95;
-          const label = `${key}  JUMP SHOT (+10% ACC)`;
-          ctx.font = '700 14px "Bahnschrift","Arial Narrow",sans-serif';
-          const tw = ctx.measureText(label).width + 26;
-          U.roundRect(ctx, p.x - tw / 2, yy - 14, tw, 28, 8);
-          ctx.fillStyle = 'rgba(6,14,24,.88)';
-          ctx.fill();
-          ctx.strokeStyle = '#37d9ff';
-          ctx.lineWidth = 2;
-          ctx.shadowColor = '#37d9ff';
-          ctx.shadowBlur = 12;
-          ctx.stroke();
-          U.text(ctx, label, p.x, yy, { size: 14, weight: 800, color: '#9fe8ff', shadow: '#37d9ff', blur: 8 });
-        } else {
-          // Grounded prompt: Shoot direct or jump with W/Up
-          ctx.globalAlpha = .82;
-          const label = `${key} SHOOT  ·  ${jumpKey} JUMP`;
-          ctx.font = '700 13px "Bahnschrift","Arial Narrow",sans-serif';
-          const tw = ctx.measureText(label).width + 22;
-          U.roundRect(ctx, p.x - tw / 2, yy - 13, tw, 26, 7);
-          ctx.fillStyle = 'rgba(6,10,17,.80)';
-          ctx.fill();
-          ctx.strokeStyle = U.rgba(col, .7);
-          ctx.lineWidth = 1.3;
-          ctx.stroke();
-          U.text(ctx, label, p.x, yy, { size: 13, weight: 700, color: '#ffffff', shadow: col, blur: 6 });
-        }
-        ctx.restore();
-      }
-
-      // Steal prompt for defender (with whiff warning)
-      if (!p.hasBall && this.players.some(q => q.hasBall) && !p.dunk && p.stumbleT <= 0){
-        const holder = this.opponent(p);
-        if (holder && holder.hasBall && Math.abs(holder.x - p.x) < 110 && Math.abs(holder.z - p.z) < 70){
-          const yy = C.FLOOR_Y - p.z - H - 70;
-          ctx.save();
-          ctx.globalAlpha = .85;
-          const label = `${key} STEAL (TIME IT!)`;
-          U.text(ctx, label, p.x, yy, { size: 13, weight: 800, color: '#ffd9a3', shadow: 'rgba(0,0,0,.9)', blur: 6 });
-          ctx.restore();
-        }
       }
     }
   };
