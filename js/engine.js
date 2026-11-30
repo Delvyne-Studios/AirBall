@@ -547,20 +547,20 @@
           p.state = 'celebrate';
         } else if (p.stumbleT > 0) {
           p.state = 'stumble';
-          if (Math.random() < dt * 6) {
+          if (Math.random() < dt * 2.2) {
             const ang = Math.random() * Math.PI * 2;
             this.particles.push({
               kind: 'stun_star',
-              x: p.x + Math.cos(ang) * 18,
-              y: C.FLOOR_Y - p.z - this.playerH(p) - 10 + Math.sin(ang) * 6,
-              vx: Math.cos(ang) * 20,
-              vy: -15,
+              x: p.x + Math.cos(ang) * 16,
+              y: C.FLOOR_Y - p.z - this.playerH(p) - 10 + Math.sin(ang) * 5,
+              vx: Math.cos(ang) * 12,
+              vy: -9,
               rot: ang,
-              spin: 5,
-              life: 0.6,
+              spin: 3,
+              life: 0.85,
               t: 0,
               color: '#ffd166',
-              size: 5,
+              size: 3.6,
               grav: 0
             });
           }
@@ -690,28 +690,47 @@
       p.stats.fga++;
       const points = three ? 3 : 2;
 
+      /* ---- shot outcome ------------------------------------------------
+         The accuracy roll still decides make vs miss, but a miss is now
+         flavoured like real basketball: a hard rim kick, a backboard brick,
+         a glass-then-rim rattle, or (rarely) a clean airball. Makes can
+         swish, rattle in off the iron, or bank in off the glass. */
       const isMake = Math.random() < acc;
-      let ex = 0;
-      if (isMake){
-        ex = (Math.random() - 0.5) * 9; // gentle swish inside the rim
-      } else {
-        // Misses are aimed outside the 33px scoring window so they can never
-        // be counted as a make just because they were close. Under the rim the
-        // miss is biased toward open court so it can't wedge behind the board.
-        const spread = 38 + (1 - acc) * 72;
-        const courtSide = -p.attackDir;
-        const dir = Math.random() < (underRim ? .88 : .64) ? courtSide : -courtSide;
-        ex = dir * U.rand(spread, spread + 34);
-      }
-      const et = (Math.random() - 0.5) * 0.05;
+      const courtSide = -p.attackDir;   // from the rim toward open court
+      const boardSide = p.attackDir;    // from the rim toward the backboard
+      let outcome, ex = 0, airball = false;
 
+      if (isMake){
+        const r = Math.random();
+        outcome = r < .64 ? 'swish' : (r < .86 ? 'rim_in' : 'bank_in');
+      } else {
+        const r = Math.random();
+        if (r < .18 && dist > 200) outcome = 'airball';
+        else if (r < .55) outcome = 'rim_out';
+        else if (r < .82) outcome = 'bank_out';
+        else outcome = 'bank_rim_out';
+      }
+
+      if (outcome === 'swish')          ex = U.rand(-7, 7);
+      else if (outcome === 'rim_in')    ex = courtSide * (C.RIM_HALF - 6);
+      else if (outcome === 'rim_out')   ex = courtSide * (C.RIM_HALF + 7);
+      else if (outcome === 'bank_in')   ex = boardSide * (C.RIM_HALF + 20);
+      else if (outcome === 'bank_out' || outcome === 'bank_rim_out') ex = boardSide * (C.RIM_HALF + 26);
+      else if (outcome === 'airball'){  ex = courtSide * U.rand(80, 140); airball = true; }
+
+      const et = (Math.random() - 0.5) * 0.05;
       const handX = releaseX;
       const handY = C.FLOOR_Y - p.z - 1.22 * this.playerH(p);
-      const tx = rimX + ex * p.attackDir;
-      const ty = C.RIM_Y - 5;
-      // Shots released right under the rim get a steeper arc so the ball drops
-      // through the front of the hoop instead of wedging behind the board.
-      const flight = U.clamp((underRim ? 0.92 : 0.74) + dist / 1550, 0.78, 1.3) + et;
+      const tx = rimX + ex;
+      const boardShot = outcome === 'bank_in' || outcome === 'bank_out' || outcome === 'bank_rim_out';
+      const ty = boardShot ? C.RIM_Y - U.rand(58, 96)
+               : airball ? C.RIM_Y + U.rand(70, 120)
+               : C.RIM_Y - 5;
+      // Bank shots get a little extra hang time so they clear the front iron.
+      // Close shots also get a taller arc so the ball rises over the rim
+      // instead of clipping the front iron on the way up.
+      const closeArc = U.clamp(1 - dist / 210, 0, 1);
+      const flight = U.clamp((underRim ? 0.92 : 0.74) + dist / 1550 + closeArc * 0.13, 0.78, 1.3) + et + (boardShot ? .05 : 0);
 
       const b = this.ball;
       b.state = 'shot';
@@ -719,7 +738,13 @@
       p.hasBall = false;
       b.shooter = p;
       b.points = points;
-      b.scoreable = true;
+      b.intendedMake = isMake;
+      b.outcome = outcome;
+      b.airball = airball;
+      b.airballShown = false;
+      b.rattledOut = false;
+      b.missLabel = null;
+      b.scoreable = isMake;
       b.catchable = false;
       b.blocked = false;
       b.hitRim = false;
@@ -799,38 +824,51 @@
         return;
       }
 
-      // Steal success: DEF rating plus how close you got to the handler
-      const prox = U.clamp(1.18 - gap / 250, 0.55, 1.18);
-      const stealChance = U.clamp((0.30 + (def.data.attrs.def - 50) / 115) * prox, 0.14, 0.78);
+      // Steal success: DEF rating plus proximity. Point-blank strips are
+      // near-automatic; the odds only taper off a little with distance.
+      const reachK = U.clamp(1 - gap / 230, 0, 1);
+      const stealChance = U.clamp(
+        0.20 + 0.74 * Math.pow(reachK, 1.35) + (def.data.attrs.def - 55) / 420,
+        0.18, 0.97
+      );
       if (Math.random() < stealChance){
-        // Knock ball loose!
+        // Clean strip: the defender comes away with the ball.
         const b = this.ball;
-        b.state = 'loose';
-        b.owner = null;
+        const away = U.sign(off.x - def.x) || def.facing;
         off.hasBall = false;
-        off.stumbleT = 0.35;
+        off.charging = false;
+        off.chargeT = 0;
+        off.stumbleT = 0.42;
         off.state = 'stumble';
         off.stateT = 0;
-        b.catchable = true;
+        off.pickupLock = 0.5;
+        off.vx = away * 110;
+
+        b.state = 'held';
+        b.owner = def;
+        b.lastTouch = def;
+        b.catchable = false;
         b.scoreable = false;
         b.shooter = null;
-        const away = U.sign(off.x - def.x) || def.facing;
-        b.x = off.x + away * 26;
-        b.y = C.FLOOR_Y - 92;
-        b.vx = away * U.rand(300, 190) + def.vx * 0.2;
-        b.vy = U.rand(-520, -360);
-        b.spin = away * 12;
-        off.pickupLock = 0.46;
-        def.pickupLock = 0.12;
+        if (b.trail) b.trail.length = 0;
+        b.vx = 0; b.vy = 0;
+        def.hasBall = true;
+        def.charging = false;
+        def.chargeT = 0;
+        def.stumbleT = 0;
+        def.landT = 0;
+        def.graceT = 0.45;
+        def.dribblePhase = 0;
+        def.pickupLock = 0;
         def.state = 'steal';
-        def.stateT = 0.1;
+        def.stateT = 0;
         AB.Audio.steal(this.pan(def.x));
         this.popup('STRIPPED!', off.x, C.FLOOR_Y - 190, '#9fe8ff', 28, 1.1);
         this.addShake(5);
         this.crowdLevel = Math.min(1, this.crowdLevel + 0.3);
         AB.Audio.roar(0.35);
         def.stats.steals++;
-        this.burst(b.x, b.y, '#ffffff', 8, 'spark', 200);
+        this.burst(off.x + away * 12, C.FLOOR_Y - 110, '#ffffff', 8, 'spark', 200);
       } else {
         // Failed steal attempt -> 1-second STUN!
         def.stumbleT = 1.0;
@@ -1142,7 +1180,10 @@
           const dx = b.x - cx, dy = b.y - cy;
           const dist = Math.hypot(dx, dy);
           const rr = b.r + C.RIM_RADIUS;
-          if (dist < rr && dist > .01){
+          // A designed make rising through the cylinder from below must not be
+          // swatted down by the front iron — let it pass and drop through.
+          const risingMake = b.state === 'shot' && b.intendedMake && b.vy < 0 && b.y > C.RIM_Y - 2;
+          if (dist < rr && dist > .01 && !risingMake){
             const nx = dx / dist, ny = dy / dist;
             b.x = cx + nx * rr;
             b.y = cy + ny * rr;
@@ -1151,17 +1192,33 @@
               b.vx -= 1.5 * vn * nx;
               b.vy -= 1.5 * vn * ny;
               b.vx *= .82; b.vy *= .82;
-              b.vx += U.rand(-40, 40);
               b.spin += U.rand(-6, 6);
               b.hitRim = true;
               b.catchable = true;
-              if (b.state === 'shot') b.scoreable = true;
               const hi = s === 0 ? 0 : 1;
               this.hoops[hi].rimFlash = 1;
               this.hoops[hi].netKick = Math.max(this.hoops[hi].netKick, .35);
               AB.Audio.rim(this.pan(cx));
               this.addShake(2.2);
               this.burst(cx, cy, '#ffb15a', 4, 'spark', 150);
+
+              if (b.state === 'shot' && b.intendedMake){
+                // A designed make rattles on the iron, then drops through.
+                b.vx = U.clamp((rimX - b.x) * 3.2, -280, 280);
+                b.vy = Math.max(b.vy, 150);
+                b.x += (rimX - b.x) * .45;
+                b.scoreable = true;
+                b.catchable = false;
+              } else if (b.state === 'shot'){
+                // A miss kicks off the rim and away toward open court.
+                b.vx += (s === 0 ? 1 : -1) * 70;
+                b.vy = Math.max(b.vy, 50);
+                b.scoreable = false;
+                if (!b.missLabel){
+                  b.missLabel = 'rim';
+                  this.popup('OFF THE RIM!', rimX + (s === 0 ? 46 : -46), C.RIM_Y - 74, '#ffcf8a', 20, 1.0);
+                }
+              }
             }
           }
         }
@@ -1178,28 +1235,70 @@
           b.vy *= .9;
           b.spin *= .7;
           b.catchable = true;
-          if (b.state === 'shot') b.scoreable = true;
           AB.Audio.glass(this.pan(b.x));
           this.addShake(3.5);
           this.burst(b.x, b.y, '#cfe8ff', 5, 'spark', 130);
+
+          if (b.state === 'shot' && b.intendedMake && b.outcome === 'bank_in'){
+            // Bank it in: solve a drop that arrives at the rim centre.
+            const rimX = b.x > 800 ? C.RIM_R : C.RIM_L;
+            const dy = Math.max(1, C.RIM_Y - b.y);
+            const vy0 = 170;
+            const tFall = (-vy0 + Math.sqrt(vy0 * vy0 + 2 * C.GRAVITY * dy)) / C.GRAVITY;
+            const dragK = (1 - Math.exp(-.16 * tFall)) / .16;
+            b.vy = vy0;
+            b.vx = (rimX - b.x) / Math.max(.08, dragK);
+            b.scoreable = true;
+            b.catchable = false;
+          } else if (b.state === 'shot'){
+            b.scoreable = false;
+            if (!b.missLabel){
+              b.missLabel = 'board';
+              this.popup('OFF THE GLASS!', b.x + away * 34, b.y - 46, '#cfe8ff', 20, 1.0);
+            }
+          }
         }
       }
 
-      // score detection
-      if (b.state === 'shot' && b.scoreable && b.vy > 0){
+      // score detection + last-second rim rejection for misses
+      if (b.state === 'shot' && b.vy > 0){
         for (let s = 0; s < 2; s++){
           const rimX = s === 0 ? C.RIM_L : C.RIM_R;
           if (b.prevY < C.RIM_Y - 2 && b.y >= C.RIM_Y - 2 && b.y < C.RIM_Y + 36 &&
               Math.abs(b.x - rimX) < 33){
-            this.hoops[s].netKick = 1;
-            this.hoops[s].netSide = U.sign(b.vx);
-            const shooter = b.shooter || this.players[0];
-            this.scoreBasket(shooter, b.points, false, s);
-            b.scoreable = false;
-            b.catchable = false;
-            b.vx *= .25;
-            b.vy = Math.max(b.vy, 200);
-            return;
+            if (b.intendedMake && b.scoreable){
+              this.hoops[s].netKick = 1;
+              this.hoops[s].netSide = U.sign(b.vx);
+              const shooter = b.shooter || this.players[0];
+              this.scoreBasket(shooter, b.points, false, s);
+              b.scoreable = false;
+              b.catchable = false;
+              b.vx *= .25;
+              b.vy = Math.max(b.vy, 200);
+              return;
+            }
+            if (!b.rattledOut){
+              // A miss would have dropped through — reject it off the iron so
+              // the ball can never ghost through the net without scoring.
+              b.rattledOut = true;
+              const out = b.x >= rimX ? 1 : -1;
+              b.x = rimX + out * 40;
+              b.y = C.RIM_Y - 12;
+              b.vx = out * Math.max(Math.abs(b.vx), 170);
+              b.vy = -Math.max(Math.abs(b.vy) * .35, 90);
+              b.scoreable = false;
+              b.catchable = true;
+              this.hoops[s].rimFlash = 1;
+              this.hoops[s].netKick = Math.max(this.hoops[s].netKick, .35);
+              AB.Audio.rim(this.pan(rimX));
+              this.addShake(3);
+              this.burst(rimX + out * 34, C.RIM_Y, '#ffb15a', 5, 'spark', 170);
+              if (!b.missLabel){
+                b.missLabel = 'rim';
+                this.popup('OFF THE RIM!', rimX + out * 46, C.RIM_Y - 74, '#ffcf8a', 20, 1.0);
+              }
+              return;
+            }
           }
         }
       }
@@ -1207,12 +1306,17 @@
       // floor
       if (b.y + b.r > C.FLOOR_Y){
         b.y = C.FLOOR_Y - b.r;
+        if (b.state === 'shot' && b.airball && !b.airballShown){
+          b.airballShown = true;
+          this.popup('AIRBALL!', b.x, C.FLOOR_Y - 176, '#ff7b6b', 26, 1.25);
+          AB.Audio.land(this.pan(b.x), .35);
+        }
         if (Math.abs(b.vy) > 60){
           b.vy = -Math.abs(b.vy) * .66;
           b.vx *= .9;
           b.spin = b.vx * .02;
           b.catchable = true;
-          if (b.state === 'shot') b.scoreable = true;
+          if (b.state === 'shot' && b.intendedMake) b.scoreable = true;
           AB.Audio.bounce(U.clamp(Math.abs(b.vy) / 480, .3, 1), this.pan(b.x));
           this.burst(b.x, C.FLOOR_Y, '#d6a56b', 4, 'dust', 70);
         } else {

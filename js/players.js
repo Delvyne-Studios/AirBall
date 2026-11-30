@@ -502,16 +502,22 @@
       P.bh = [-.23, -.58 - .34 * k];
       P.headTilt = -.10;
     } else if (st === 'stumble'){
-      // 1-second dizzy stun wobble
-      const wobble = Math.sin(p.stateT * 9) * .14;
-      P.lean = -.26 + wobble;
-      P.crouch = .06;
-      P.ff = [.18, -.03];
-      P.bf = [-.20, -.03];
-      P.fh = [.22 + wobble * .6, -.65];
-      P.bh = [-.24 - wobble * .6, -.60];
-      P.headTilt = .24 + wobble * .4;
-      P.mouth = .5;
+      // Dazed stagger: slumped forward, arms hanging/braced, head low.
+      // A slow groggy sway that eases in and out — no flailing dance.
+      const inK = U.clamp(p.stateT / .18, 0, 1);
+      const outK = U.clamp((p.stumbleT || 0) / .3, 0, 1);
+      const amp = inK * outK;
+      const sway = Math.sin(p.stateT * 2.3) * amp;
+      const shake = Math.sin(p.stateT * 6.4) * .04 * amp;
+      P.crouch = .11 * amp;
+      P.lean = .19 * amp;
+      P.ff = [.13, -.03];
+      P.bf = [-.17, -.03];
+      // hands hang out at the sides near the knees — loose, not clutching
+      P.fh = [.21 + sway * .02, -.31];
+      P.bh = [-.16 - sway * .02, -.29];
+      P.headTilt = .20 * amp + shake;
+      P.mouth = .32;
     } else if (st === 'celebrate'){
       // Point score celebration: hype chest pound & flex
       const b = Math.abs(Math.sin(p.stateT * 6));

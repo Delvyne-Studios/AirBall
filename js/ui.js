@@ -608,9 +608,9 @@
     return [
       { k: ['A', 'D', '←', '→'], full: false, t: '<b>MOVE.</b> P1 uses A / D, P2 uses Arrow keys. Players pass cleanly through each other with zero body collisions.' },
       { k: ['W', '↑'], t: '<b>JUMP & JUMP SHOT.</b> Jump with W / ↑. Shooting while airborne gives a small accuracy boost and helps you rise over a contest.' },
-      { k: ['F', 'L'], hot: 0, t: '<b>SHOT ACCURACY.</b> Every shot is a real roll: your SHT rating, distance from the rim, and the defender\'s contest all decide whether it drops.' },
+      { k: ['F', 'L'], hot: 0, t: '<b>SHOT ACCURACY.</b> Every shot is a real roll: SHT rating, distance and the defender\'s contest decide it. Balls can swish, rattle in, brick off the glass or rim, or come up an airball.' },
       { k: ['F', 'L'], hot: 0, t: '<b>SLAM DUNK.</b> Drive inside the paint and press action to unleash a high-flying 5-phase rim-rocking jam!' },
-      { k: ['F', 'L'], hot: 0, t: '<b>STEAL (ANTI-SPAM).</b> Time your steal carefully. Whiffing or spamming action causes a <b>1-second dizzy stun</b> penalty!' },
+      { k: ['F', 'L'], hot: 0, t: '<b>STEAL (ANTI-SPAM).</b> Get right up on the handler — the closer you are, the higher the strip chance, and a clean steal puts the ball in your hands. Whiffing causes a <b>1-second dizzy stun</b> penalty!' },
       { k: ['F', 'L'], hot: 0, t: '<b>BLOCK.</b> Jump high as the shooter rises and press action near the release point to swat the ball away.' },
       { k: ['3', '2'], full: true, t: '<b>SCORING & CELEBRATION.</b> 3 for deep treys, 2 inside. Score to trigger hype celebrations; end of game triggers winner joy & loser tears!' },
       { k: ['🔥'], full: true, t: '<b>ON FIRE.</b> Three straight buckets and your legend catches fire: elevated stats, burning aura, and electric crowd hype.' }

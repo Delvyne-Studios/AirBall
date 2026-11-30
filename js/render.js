@@ -300,34 +300,38 @@
     for (const p of this.players){
       const H = this.playerH(p);
 
-      // Stun visual indicator (stars halo & timer)
+      // Stun indicator: a slow, small dizzy halo — deliberately calm so the
+      // player reads as dazed rather than dancing.
       if (p.stumbleT > 0){
         const cx = p.x;
-        const cy = C.FLOOR_Y - p.z - H - 38;
+        const cy = C.FLOOR_Y - p.z - H - 34;
         ctx.save();
         ctx.translate(cx, cy);
-        const orbitT = t * 6.5;
-        for (let i = 0; i < 4; i++){
-          const ang = orbitT + i * (Math.PI / 2);
-          const sx = Math.cos(ang) * 26;
-          const sy = Math.sin(ang) * 8;
+        const orbitT = t * 2.0;
+        for (let i = 0; i < 3; i++){
+          const ang = orbitT + i * (Math.PI * 2 / 3);
+          const sx = Math.cos(ang) * 22;
+          const sy = -4 + Math.sin(ang) * 6;
+          ctx.globalAlpha = .45 + .35 * (0.5 + 0.5 * Math.sin(ang));
           ctx.fillStyle = '#ffd166';
           ctx.shadowColor = '#ffb703';
-          ctx.shadowBlur = 10;
+          ctx.shadowBlur = 7;
           ctx.beginPath();
-          ctx.arc(sx, sy, 4.5, 0, U.TAU);
+          ctx.arc(sx, sy, 3.4, 0, U.TAU);
           ctx.fill();
         }
-        const stunLabel = `STUNNED! ${(p.stumbleT).toFixed(1)}s`;
-        ctx.font = '700 12px "Bahnschrift","Arial Narrow",sans-serif';
-        const stw = ctx.measureText(stunLabel).width + 18;
-        U.roundRect(ctx, -stw / 2, -26, stw, 22, 6);
-        ctx.fillStyle = 'rgba(230,57,70,.92)';
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+        const stunLabel = 'STUNNED';
+        ctx.font = '700 11px "Bahnschrift","Arial Narrow",sans-serif';
+        const stw = ctx.measureText(stunLabel).width + 16;
+        U.roundRect(ctx, -stw / 2, -24, stw, 19, 5);
+        ctx.fillStyle = 'rgba(205,48,58,.88)';
         ctx.fill();
-        ctx.strokeStyle = '#fff';
+        ctx.strokeStyle = 'rgba(255,255,255,.85)';
         ctx.lineWidth = 1;
         ctx.stroke();
-        U.text(ctx, stunLabel, 0, -15, { size: 12, weight: 800, color: '#fff' });
+        U.text(ctx, stunLabel, 0, -14, { size: 11, weight: 800, color: '#fff' });
         ctx.restore();
       }
     }
