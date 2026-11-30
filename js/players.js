@@ -483,14 +483,23 @@
         P.headTilt = .04;
       }
     } else if (st === 'steal'){
-      const k = U.clamp(p.stateT / .18, 0, 1);
-      P.lean = .32;
-      P.crouch = .07;
-      P.ff = [.20, -.03];
-      P.bf = [-.22, -.03];
-      P.fh = [.32 * k + .12, -.58];
-      P.bh = [-.06, -.45];
-      P.headTilt = -.08;
+      /* Snatch / chip attempt: coil, jab the lead hand at the ball, recover.
+         There is no dazed "stun" pose — a whiff only locks the keyboard. */
+      const t = p.stateT || 0;
+      const wind = U.clamp(t / .08, 0, 1);
+      const jab = U.clamp((t - .08) / .09, 0, 1);
+      const rec = U.clamp((t - .30) / .40, 0, 1);
+      const ext = U.easeOutCubic(jab) * (1 - U.easeOutCubic(rec));
+
+      P.lean = .14 + .24 * U.easeOutCubic(jab) - .16 * rec;
+      P.crouch = .05 + .05 * wind;
+      P.ff = [.22, -.03];
+      P.bf = [-.24, -.03];
+      // wind-up pulls the lead hand in, then the jab shoots it at the ball
+      P.fh = [U.lerp(-.02, .52, ext), U.lerp(-.52, -.40, ext) - .10 * wind * (1 - ext)];
+      P.bh = [-.12 - .06 * ext, -.50 + .05 * rec];
+      P.headTilt = -.06 + .14 * rec;
+      P.mouth = .2;
     } else if (st === 'block'){
       /* defensive contest: both hands high, legs scissored */
       const k = U.clamp((p.stateT || 0) / .14, 0, 1);

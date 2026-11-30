@@ -25,6 +25,7 @@
     breakT: 0,
     awaitShot: false,
     awaitT: 0,
+    buzzerBanner: 0,
     particles: [],
     popups: [],
     shake: 0,
@@ -122,7 +123,7 @@
         onFire: false, fireT: 0, streak: 0,
         hasBall: false,
         charging: false, chargeT: 0, chargePower: 0, shotDist: 0,
-        stealCd: 0, blockT: 0, stumbleT: 0, landT: 0,
+        stealCd: 0, blockT: 0, stumbleT: 0, landT: 0, lockT: 0,
         pickupLock: 0, graceT: 0,
         dribblePhase: 0, ballAnim: { x: 0, y: 0 },
         dunk: null, celebrate: 0,
@@ -203,6 +204,7 @@
       this.crowdLevel = .35;
       this.ended = false;
       this.awaitShot = false;
+      this.buzzerBanner = 0;
       this.hoops.forEach(h => { h.netKick = 0; h.rimFlash = 0; });
       this.mode = 'match';
       this.paused = false;
@@ -222,7 +224,7 @@
         p.z = 0; p.vx = 0; p.vz = 0; p.grounded = true; p.state = 'idle';
         p.hasBall = false; p.charging = false; p.dunk = null; p.stateT = 0;
         p.facing = p.attackDir;
-        p.pickupLock = 0; p.graceT = 0; p.stumbleT = 0;
+        p.pickupLock = 0; p.graceT = 0; p.stumbleT = 0; p.lockT = 0;
         p.dribblePhase = 0;
       }
       this.ball = this.makeBall(800, 246, 'loose', -1);
@@ -238,7 +240,7 @@
       for (const p of this.players){
         p.z = 0; p.vx = 0; p.vz = 0; p.grounded = true; p.state = 'idle';
         p.charging = false; p.hasBall = false; p.dunk = null;
-        p.stumbleT = 0; p.landT = 0; p.pickupLock = 0; p.graceT = 0; p.stateT = 0;
+        p.stumbleT = 0; p.landT = 0; p.lockT = 0; p.pickupLock = 0; p.graceT = 0; p.stateT = 0;
       }
       off.facing = off.attackDir;
       def.facing = -off.attackDir;
@@ -327,6 +329,7 @@
       this.shake = Math.max(0, this.shake - dt * 60);
       this.flash = Math.max(0, this.flash - dt * 2.6);
       this.slow = Math.max(0, this.slow - dt);
+      this.buzzerBanner = Math.max(0, (this.buzzerBanner || 0) - dt);
       this.crowdLevel = Math.max(0, this.crowdLevel - dt * .18);
       this.updateParticles(dt);
       this.updatePopups(dt);
@@ -381,17 +384,27 @@
 
       if (this.phase === 'live'){
         this.clock = Math.max(0, this.clock - dt);
-        this.updatePlayers(dt, true);
+        // Once the horn sounds, nobody gets to start a new play — we only
+        // let the ball that is already in the air finish its flight.
+        this.updatePlayers(dt, !this.awaitShot);
         this.updateBall(dt, true);
         this.updateHoopAnim(dt);
+
+        // A score (or block) can flip us into the dead-ball phase mid-frame.
+        if (this.phase !== 'live') return;
 
         if (this.awaitShot){
           this.awaitT -= dt;
           if (this.awaitT <= 0) this.endQuarter();
         } else if (this.clock <= 0){
-          if (this.ball.state === 'shot' && this.ball.shooter){
+          const shotLive = (this.ball.state === 'shot' && this.ball.shooter) ||
+                           (this.ball.state === 'dunk' && this.ball.owner);
+          if (shotLive){
+            // Shot released before the horn: let it land and count.
             this.awaitShot = true;
-            this.awaitT = 1.7;
+            this.awaitT = 2.2;
+            this.ball.buzzer = true;
+            this.popup('THE HORN!', this.ball.x, this.ball.y - 70, '#ffd166', 22, 1.2);
           } else {
             this.endQuarter();
           }
@@ -441,6 +454,7 @@
         p.stealCd = Math.max(0, p.stealCd - dt);
         p.blockT = Math.max(0, p.blockT - dt);
         p.stumbleT = Math.max(0, p.stumbleT - dt);
+        p.lockT = Math.max(0, p.lockT - dt);
         p.landT = Math.max(0, p.landT - dt);
         p.celebrate = Math.max(0, p.celebrate - dt);
         p.pickupLock = Math.max(0, p.pickupLock - dt);
@@ -448,7 +462,9 @@
         p.fireT = Math.max(0, p.fireT - dt);
         if (p.fireT <= 0) p.onFire = false;
 
-        const canAct = allowInput && !p.stumbleT && !p.landT && !p.dunk;
+        // A whiffed steal briefly locks the keyboard (no input accepted) and
+        // plays a snatch/recovery animation — no dazed stun visuals.
+        const canAct = allowInput && !p.stumbleT && !p.landT && !p.dunk && !p.lockT;
 
         // input
         const L = p.idx === 0;
@@ -467,9 +483,16 @@
           if (this.hit(kAct) && canAct) this.action(p);
         }
 
-        // movement: SPEED stat drives court velocity with massive impact
-        const maxSpd = (260 + p.data.attrs.spd * 1.55) * (p.hasBall ? 0.95 : 1) * (p.onFire ? 1.05 : 1);
-        const accel = p.grounded ? 2450 : 1200;
+        // movement: SPEED stat drives court velocity with a big, readable gap
+        // between burners (spd 99) and big men (spd 70). A small situational
+        // modifier applies on top: defenders are quicker in their own half,
+        // while the ball-handler is a touch slower attacking the far half.
+        const ownHalf = p.attackDir > 0 ? (p.x < C.W / 2) : (p.x > C.W / 2);
+        let ctxSpd = 1;
+        if (ownHalf) ctxSpd *= 1.07;
+        else if (p.hasBall) ctxSpd *= 0.90;
+        const maxSpd = (150 + p.data.attrs.spd * 3.1) * (p.hasBall ? 0.95 : 1) * (p.onFire ? 1.05 : 1) * ctxSpd;
+        const accel = p.grounded ? (2200 + p.data.attrs.spd * 4.5) : 1200;
         if (p.dunk){
           this.updateDunk(p, dt);
         } else {
@@ -546,27 +569,11 @@
         } else if (p.celebrate > 0) {
           p.state = 'celebrate';
         } else if (p.stumbleT > 0) {
+          // Physical recoil (e.g. blocked dunk) — pose only, no dizzy stars.
           p.state = 'stumble';
-          if (Math.random() < dt * 2.2) {
-            const ang = Math.random() * Math.PI * 2;
-            this.particles.push({
-              kind: 'stun_star',
-              x: p.x + Math.cos(ang) * 16,
-              y: C.FLOOR_Y - p.z - this.playerH(p) - 10 + Math.sin(ang) * 5,
-              vx: Math.cos(ang) * 12,
-              vy: -9,
-              rot: ang,
-              spin: 3,
-              life: 0.85,
-              t: 0,
-              color: '#ffd166',
-              size: 3.6,
-              grav: 0
-            });
-          }
         } else if (p.state === 'release' && p.stateT < .34) {
           p.state = 'release';
-        } else if (p.state === 'steal' && p.stateT < .26) {
+        } else if (p.state === 'steal' && (p.stateT < .30 || p.lockT > 0)) {
           p.state = 'steal';
         } else if (!p.grounded) {
           p.state = (p.hasBall && !p.dunk) ? 'jump' : 'block';
@@ -603,7 +610,9 @@
     pan(x){ return U.clamp((x / C.W - .5) * 1.5, -.85, .85); },
 
     jump(p){
-      const jh = (105 + p.data.attrs.pwr * 0.62) * (p.onFire ? 1.05 : 1);
+      // POWER drives vertical elevation — strong players get a clearly higher
+      // lift than small guards.
+      const jh = (78 + p.data.attrs.pwr * 1.05) * (p.onFire ? 1.05 : 1);
       p.vz = Math.sqrt(2 * C.GRAVITY * jh);
       p.z = Math.max(1, p.z);
       p.grounded = false;
@@ -616,11 +625,13 @@
     },
 
     dunkDist(p){
-      return C.DUNK_DIST * (0.8 + (p.data.attrs.dnk / 100) * 0.45);
+      // DUNK rating decides how far out a player can take off. Elite dunkers
+      // (dnk 99) get a huge launch radius; guards have to get much closer.
+      return C.DUNK_DIST * (0.45 + (p.data.attrs.dnk / 100) * 0.95);
     },
 
     action(p){
-      if (p.stumbleT > 0 || p.landT > 0) return;
+      if (p.stumbleT > 0 || p.landT > 0 || p.lockT > 0) return;
       if (p.hasBall){
         if (p.dunk) return;
         // Check dunk range: if grounded and near rim
@@ -641,7 +652,7 @@
         AB.Audio.jump(this.pan(p.x));
         return;
       }
-      // On ground: steal attempt (with 1-second anti-spam stun if whiffed/missed)
+      // On ground: deterministic steal attempt (distance + DEF reach).
       this.trySteal(p);
     },
 
@@ -662,26 +673,34 @@
       const underRim = dist < 84;
       const a = p.data.attrs;
 
-      // Base accuracy comes from the player's SHT rating. Low ratings are
-      // punished harder, elite shooters stay dangerous but never automatic.
-      const shtK = Math.pow(U.clamp(a.sht / 100, 0, 1), 1.5);
-      const base = 0.15 + shtK * 0.63;
+      // ---- shooting profile ------------------------------------------------
+      // Each athlete's SHT rating defines a real shot profile. A high rating
+      // means the attempt is almost always on line (rim/backboard) and drops
+      // at a high rate; a low rating bricks more and airballs more.
+      const shtN = U.clamp(a.sht / 100, 0, 1);
+      // baseline chance the shot is good, before range / contest / elevation
+      const makeBase = 0.09 + 0.71 * Math.pow(shtN, 2.0);
 
-      // Continuous distance falloff. Anything inside ~115px is a layup, the
-      // mid-range costs real accuracy and deep shots are near impossible.
-      const d0 = Math.max(0, dist - 115);
-      const distK = U.clamp(1 - Math.pow(d0 / 640, 0.95) * 1.12, 0.02, 1);
+      // Range: inside ~120px is a layup, mid-range costs a little, deep shots
+      // fall off sharply. Range hurts the make, but never turns it into a
+      // wild airball — that is decided separately below.
+      const d0 = Math.max(0, dist - 120);
+      const rangeK = U.clamp(1 - Math.pow(d0 / 720, 1.15) * 0.92, 0.08, 1);
 
       // Defender contest (distance, verticality, block attempt, DEF rating).
       let contest = this.contestFactor(p);
       if (isJumpShot){
-        // Elevating over the contest helps, but only a little.
-        contest = 1 - (1 - contest) * 0.45;
+        // Elevating over the contest helps a lot.
+        contest = 1 - (1 - contest) * 0.55;
       }
-      const jumpBonus = isJumpShot ? 0.055 : 0;
-      const fire = p.onFire ? 0.06 : 0;
+      const contestK = 0.45 + 0.55 * contest;
+
+      // A jump shot is a flat +15% accuracy boost — always a gain, never a
+      // penalty. Fire mode and clutch add a little on top.
+      const jumpBoost = isJumpShot ? 1.15 : 1;
+      const fire = p.onFire ? 1.06 : 1;
       const clutch = ((this.quarter >= 4) && this.clock < 20) ? ((a.pwr / 100) * 0.05) : 0;
-      const acc = U.clamp(base * distK * contest + jumpBonus + fire + clutch, 0.02, 0.90);
+      const acc = U.clamp(makeBase * rangeK * contestK * jumpBoost * fire + clutch, 0.02, 0.95);
 
       p.state = 'release';
       p.stateT = 0;
@@ -691,10 +710,10 @@
       const points = three ? 3 : 2;
 
       /* ---- shot outcome ------------------------------------------------
-         The accuracy roll still decides make vs miss, but a miss is now
-         flavoured like real basketball: a hard rim kick, a backboard brick,
-         a glass-then-rim rattle, or (rarely) a clean airball. Makes can
-         swish, rattle in off the iron, or bank in off the glass. */
+         The accuracy roll decides make vs miss. Makes can swish, rattle in
+         off the iron, or bank in. Misses are almost always live iron/glass
+         (rim, backboard, glass-then-rim) and only rarely a true airball —
+         bad shooters airball noticeably more than snipers. */
       const isMake = Math.random() < acc;
       const courtSide = -p.attackDir;   // from the rim toward open court
       const boardSide = p.attackDir;    // from the rim toward the backboard
@@ -704,10 +723,13 @@
         const r = Math.random();
         outcome = r < .64 ? 'swish' : (r < .86 ? 'rim_in' : 'bank_in');
       } else {
+        // Airball odds: much rarer for elite shooters, a little higher from
+        // deep and for low-SHT players.
+        const airChance = U.clamp(0.035 + (1 - shtN) * 0.13 + (dist > 420 ? 0.03 : 0), 0.02, 0.20);
         const r = Math.random();
-        if (r < .18 && dist > 200) outcome = 'airball';
-        else if (r < .55) outcome = 'rim_out';
-        else if (r < .82) outcome = 'bank_out';
+        if (r < airChance) outcome = 'airball';
+        else if (r < airChance + 0.42) outcome = 'rim_out';
+        else if (r < airChance + 0.74) outcome = 'bank_out';
         else outcome = 'bank_rim_out';
       }
 
@@ -749,6 +771,12 @@
       b.blocked = false;
       b.hitRim = false;
       b.trail = [];
+      b.releasedClock = this.clock;
+      b.buzzer = false;
+      b.shotDist = dist;
+      b.shotAcc = acc;
+      b.shotZ = p.z;
+      b.jumpShot = !!isJumpShot;
       b.x = handX; b.y = handY;
 
       const dragK = (1 - Math.exp(-.16 * flight)) / .16;
@@ -759,7 +787,7 @@
       b.flash = isJumpShot ? 2 : 1;
 
       if (isJumpShot){
-        this.popup('JUMP SHOT!', p.x, C.FLOOR_Y - p.z - 220, '#7be8ff', 24, 0.95);
+        this.popup('JUMP SHOT  +15%', p.x, C.FLOOR_Y - p.z - 220, '#7be8ff', 24, 0.95);
       }
       if (p.onFire){
         this.popup('HEAT CHECK!', p.x, C.FLOOR_Y - p.z - 250, '#ff9a3c', 26, 1.1);
@@ -780,69 +808,39 @@
       return U.clamp(c, 0.50, 1.0);
     },
 
-    /* ---------------- steal with 1-second anti-spam stun ---------------- */
+    /* ---------------- deterministic steal (distance + DEF reach) ---------------- */
     trySteal(def){
-      if (def.stealCd > 0 || def.stumbleT > 0) return;
+      if (def.stealCd > 0 || def.stumbleT > 0 || def.lockT > 0) return;
       def.stealCd = 0.42;
       def.state = 'steal';
       def.stateT = 0;
+      def.vx = 0;
+
       const off = this.players.find(p => p.hasBall);
 
-      // If no opponent has ball or too far: WHIFF with 1-second stun penalty!
-      if (!off || off === def){
-        def.stumbleT = 1.0;
-        def.vx = 0;
-        def.state = 'stumble';
-        def.stateT = 0;
-        this.popup('WHIFF! (1s STUN)', def.x, C.FLOOR_Y - def.z - 200, '#ff9668', 22, 1.0);
-        this.spawnStunBurst(def);
-        AB.Audio.land(this.pan(def.x), 0.5);
-        return;
-      }
+      // DEFENSE sets a real reach. There is no probability roll: the strip
+      // connects whenever the handler is inside that reach and at a similar
+      // height. Anything else is a clean miss.
+      const reach = 96 + def.data.attrs.def * 0.9;   // DEF 50 ≈ 141px, DEF 99 ≈ 185px
+      const gap = off ? Math.abs(off.x - def.x) : Infinity;
+      const dz = off ? Math.abs(off.z - def.z) : Infinity;
 
-      const dx = off.x - def.x;
-      const gap = Math.abs(dx);
-      const near = gap < 185 && Math.abs(off.z - def.z) < 105;
-      if (!near){
-        def.stumbleT = 1.0;
-        def.vx = 0;
-        def.state = 'stumble';
-        def.stateT = 0;
-        this.popup('WHIFF! (1s STUN)', def.x, C.FLOOR_Y - def.z - 200, '#ff9668', 22, 1.0);
-        this.spawnStunBurst(def);
-        AB.Audio.land(this.pan(def.x), 0.5);
-        return;
-      }
+      const connect = !!off && off !== def && gap <= reach && dz <= 100 &&
+                      off.graceT <= 0 && off.state !== 'dunk';
 
-      if (off.graceT > 0 || off.state === 'dunk'){
-        def.stumbleT = 1.0;
-        def.vx = 0;
-        def.state = 'stumble';
-        def.stateT = 0;
-        this.popup('STUNNED! (1s)', def.x, C.FLOOR_Y - def.z - 200, '#ff6e59', 24, 1.0);
-        this.spawnStunBurst(def);
-        return;
-      }
-
-      // Steal success: DEF rating plus proximity. Point-blank strips are
-      // near-automatic; the odds only taper off a little with distance.
-      const reachK = U.clamp(1 - gap / 230, 0, 1);
-      const stealChance = U.clamp(
-        0.20 + 0.74 * Math.pow(reachK, 1.35) + (def.data.attrs.def - 55) / 420,
-        0.18, 0.97
-      );
-      if (Math.random() < stealChance){
-        // Clean strip: the defender comes away with the ball.
+      if (connect){
         const b = this.ball;
         const away = U.sign(off.x - def.x) || def.facing;
+
+        // Handler loses the ball and is nudged off balance for a beat, but
+        // keeps full control of their keyboard.
         off.hasBall = false;
         off.charging = false;
         off.chargeT = 0;
-        off.stumbleT = 0.42;
-        off.state = 'stumble';
+        off.pickupLock = 0.55;
+        off.vx = away * 120;
+        off.state = 'idle';
         off.stateT = 0;
-        off.pickupLock = 0.5;
-        off.vx = away * 110;
 
         b.state = 'held';
         b.owner = def;
@@ -852,6 +850,7 @@
         b.shooter = null;
         if (b.trail) b.trail.length = 0;
         b.vx = 0; b.vy = 0;
+
         def.hasBall = true;
         def.charging = false;
         def.chargeT = 0;
@@ -862,6 +861,7 @@
         def.pickupLock = 0;
         def.state = 'steal';
         def.stateT = 0;
+
         AB.Audio.steal(this.pan(def.x));
         this.popup('STRIPPED!', off.x, C.FLOOR_Y - 190, '#9fe8ff', 28, 1.1);
         this.addShake(5);
@@ -870,34 +870,16 @@
         def.stats.steals++;
         this.burst(off.x + away * 12, C.FLOOR_Y - 110, '#ffffff', 8, 'spark', 200);
       } else {
-        // Failed steal attempt -> 1-second STUN!
-        def.stumbleT = 1.0;
+        // Whiff: the reach came up empty. Lock the keyboard for 0.8s while
+        // the snatch animation recovers — no dazed stun pose or stars.
+        def.lockT = 0.8;
         def.vx = 0;
-        def.state = 'stumble';
+        def.state = 'steal';
         def.stateT = 0;
-        this.popup('MISSED! (1s STUN)', def.x, C.FLOOR_Y - def.z - 200, '#ff6e59', 24, 1.0);
-        this.spawnStunBurst(def);
-        AB.Audio.land(this.pan(def.x), 0.6);
-      }
-    },
-
-    spawnStunBurst(p){
-      for (let i = 0; i < 6; i++){
-        const ang = (i / 6) * Math.PI * 2;
-        this.particles.push({
-          kind: 'stun_star',
-          x: p.x + Math.cos(ang) * 20,
-          y: C.FLOOR_Y - p.z - this.playerH(p) - 12 + Math.sin(ang) * 6,
-          vx: Math.cos(ang + 0.5) * 30,
-          vy: Math.sin(ang + 0.5) * 15,
-          rot: ang,
-          spin: 6,
-          life: 0.9,
-          t: 0,
-          color: '#ffd166',
-          size: 6,
-          grav: 0
-        });
+        const why = (!off || off === def) ? 'NOTHING THERE!'
+                  : (gap > reach ? 'OUT OF REACH!' : 'HELD ON!');
+        this.popup(why, def.x, C.FLOOR_Y - def.z - 200, '#ffb08a', 22, 1.0);
+        AB.Audio.land(this.pan(def.x), 0.5);
       }
     },
 
@@ -1076,16 +1058,22 @@
 
       const rimX = rimIdx === 0 ? C.RIM_L : C.RIM_R;
       const col = team === 0 ? C.P1_COLOR : C.P2_COLOR;
-      this.doFlash(isDunk ? .6 : .25);
-      this.addShake(isDunk ? 20 : 6);
+      // A basket that drops after the clock hits zero is a buzzer beater.
+      const buzzer = this.clock <= 0.001;
+      this.doFlash(buzzer ? .85 : (isDunk ? .6 : .25));
+      this.addShake(buzzer ? 26 : (isDunk ? 20 : 6));
       this.popup(`+${points}`, rimX, C.RIM_Y - 60, col, isDunk ? 54 : 42, 1.3);
-      const words = isDunk ? ['MONSTER SLAM!', 'POSTERIZED!', 'SHATTERED!'] : (points === 3 ? ['SPLASH!', 'LIMITLESS!', 'FROM DOWNTOWN!'] : ['BUCKET!', 'TOO EASY!', 'AND ONE!']);
-      this.popup(words[(Math.random() * words.length) | 0], rimX, C.RIM_Y - 115, '#ffffff', 24, 1.4);
+      if (buzzer){
+        this.triggerBuzzerBeater(rimX);
+      } else {
+        const words = isDunk ? ['MONSTER SLAM!', 'POSTERIZED!', 'SHATTERED!'] : (points === 3 ? ['SPLASH!', 'LIMITLESS!', 'FROM DOWNTOWN!'] : ['BUCKET!', 'TOO EASY!', 'AND ONE!']);
+        this.popup(words[(Math.random() * words.length) | 0], rimX, C.RIM_Y - 115, '#ffffff', 24, 1.4);
+      }
       this.burst(rimX, C.RIM_Y + 20, '#ffd27a', isDunk ? 32 : 16, 'spark', 380);
       AB.Audio.swish(this.pan(rimX));
       AB.Audio.roar(isDunk ? 1 : .65, this.pan(rimX));
       this.crowdLevel = Math.min(1, this.crowdLevel + (isDunk ? .7 : .4));
-      this.slow = isDunk ? .4 : 0;
+      this.slow = buzzer ? .55 : (isDunk ? .4 : 0);
 
       // Small score celebration for scorer!
       scorer.celebrate = 1.8;
@@ -1093,9 +1081,36 @@
       scorer.stateT = 0;
 
       this.phase = 'dead';
-      this.deadT = isDunk ? 2.2 : 1.6;
-      this.deadNext = () => this.placePossession(1 - team);
+      this.deadT = buzzer ? 3.1 : (isDunk ? 2.2 : 1.6);
+      this.deadNext = buzzer ? (() => this.endQuarter()) : (() => this.placePossession(1 - team));
       this.ballFanfare(rimX);
+    },
+
+    /* Buzzer beater — the whole arena erupts. */
+    triggerBuzzerBeater(rimX){
+      this.buzzerBanner = 3.5;
+      this.crowdLevel = 1;
+      this.slow = Math.max(this.slow, .55);
+      AB.Audio.fire();
+      AB.Audio.roar(1, this.pan(rimX));
+      this.popup('AT THE HORN!', rimX, C.RIM_Y - 150, '#ffffff', 30, 2.2);
+      this.burst(rimX, C.RIM_Y + 12, '#ffd166', 44, 'spark', 620);
+      this.burst(rimX, C.RIM_Y + 12, '#ffffff', 26, 'spark', 420);
+      // confetti storm across the whole arena
+      for (let i = 0; i < 90; i++){
+        this.particles.push({
+          kind: 'confetti',
+          x: U.rand(-40, C.W + 40), y: U.rand(-320, -10),
+          vx: U.rand(-90, 90), vy: U.rand(140, 340),
+          life: U.rand(4.2, 2.6), t: 0,
+          color: U.pick(['#ffd166', '#ff7a1a', '#37d9ff', '#ffffff', '#ff4d7e', '#7bffca']),
+          size: U.rand(11, 5), rot: Math.random() * 6, spin: U.rand(9, -9), grav: 250
+        });
+      }
+      // golden shockwave rings around the rim
+      for (let i = 0; i < 3; i++){
+        this.popup('✦', rimX + U.rand(-60, 60), C.RIM_Y + U.rand(-20, 30), '#ffe9a8', 34 + i * 10, 0.9 + i * .2);
+      }
     },
 
     ballFanfare(rimX){

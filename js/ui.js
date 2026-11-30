@@ -607,12 +607,13 @@
   function howItems(){
     return [
       { k: ['A', 'D', '←', '→'], full: false, t: '<b>MOVE.</b> P1 uses A / D, P2 uses Arrow keys. Players pass cleanly through each other with zero body collisions.' },
-      { k: ['W', '↑'], t: '<b>JUMP & JUMP SHOT.</b> Jump with W / ↑. Shooting while airborne gives a small accuracy boost and helps you rise over a contest.' },
-      { k: ['F', 'L'], hot: 0, t: '<b>SHOT ACCURACY.</b> Every shot is a real roll: SHT rating, distance and the defender\'s contest decide it. Balls can swish, rattle in, brick off the glass or rim, or come up an airball.' },
-      { k: ['F', 'L'], hot: 0, t: '<b>SLAM DUNK.</b> Drive inside the paint and press action to unleash a high-flying 5-phase rim-rocking jam!' },
-      { k: ['F', 'L'], hot: 0, t: '<b>STEAL (ANTI-SPAM).</b> Get right up on the handler — the closer you are, the higher the strip chance, and a clean steal puts the ball in your hands. Whiffing causes a <b>1-second dizzy stun</b> penalty!' },
+      { k: ['W', '↑'], t: '<b>JUMP & JUMP SHOT.</b> Jump with W / ↑. Shooting while airborne is always a <b>+15% accuracy boost</b> and helps you rise over a contest.' },
+      { k: ['F', 'L'], hot: 0, t: '<b>SHOT ACCURACY.</b> Every shot is a real roll: SHT rating, distance and the defender\'s contest decide it. Every athlete shoots to his own rating — Curry is lethal, Shaq is not a shooter. Balls can swish, rattle in, brick off the glass or rim, or come up an airball.' },
+      { k: ['F', 'L'], hot: 0, t: '<b>SLAM DUNK.</b> Drive inside the paint and press action to unleash a high-flying 5-phase rim-rocking jam! DNK rating sets how far out you can take off.' },
+      { k: ['F', 'L'], hot: 0, t: '<b>STEAL (ANTI-SPAM).</b> Chip at the ball when you are within reach — no dice roll, it is pure distance plus your DEF rating. High DEF players reach further. A whiff locks your keyboard for <b>0.8s</b> while you recover.' },
       { k: ['F', 'L'], hot: 0, t: '<b>BLOCK.</b> Jump high as the shooter rises and press action near the release point to swat the ball away.' },
-      { k: ['3', '2'], full: true, t: '<b>SCORING & CELEBRATION.</b> 3 for deep treys, 2 inside. Score to trigger hype celebrations; end of game triggers winner joy & loser tears!' },
+      { k: ['3', '2'], full: true, t: '<b>SCORING & BUZZER BEATERS.</b> 3 for deep treys, 2 inside. A shot released before the horn still counts if it drops — and it erupts into a <b>BUZZER BEATER</b> celebration!' },
+      { k: ['SPD', 'SHT', 'DEF'], full: true, t: '<b>STATS MATTER.</b> SPD makes you faster, SHT sets your shot percentage, DEF lengthens your steal reach, DNK adds dunk range and PWR raises your jump. Same controls, different athletes.' },
       { k: ['🔥'], full: true, t: '<b>ON FIRE.</b> Three straight buckets and your legend catches fire: elevated stats, burning aura, and electric crowd hype.' }
     ].map(it => `
       <div class="how-item${it.full ? ' full' : ''}">

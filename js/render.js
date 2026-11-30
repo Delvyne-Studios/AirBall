@@ -297,44 +297,8 @@
      on-court UI: shot meter, prompts
      ------------------------------------------------------------ */
   Engine.drawCourtUI = function(ctx, t){
-    for (const p of this.players){
-      const H = this.playerH(p);
-
-      // Stun indicator: a slow, small dizzy halo — deliberately calm so the
-      // player reads as dazed rather than dancing.
-      if (p.stumbleT > 0){
-        const cx = p.x;
-        const cy = C.FLOOR_Y - p.z - H - 34;
-        ctx.save();
-        ctx.translate(cx, cy);
-        const orbitT = t * 2.0;
-        for (let i = 0; i < 3; i++){
-          const ang = orbitT + i * (Math.PI * 2 / 3);
-          const sx = Math.cos(ang) * 22;
-          const sy = -4 + Math.sin(ang) * 6;
-          ctx.globalAlpha = .45 + .35 * (0.5 + 0.5 * Math.sin(ang));
-          ctx.fillStyle = '#ffd166';
-          ctx.shadowColor = '#ffb703';
-          ctx.shadowBlur = 7;
-          ctx.beginPath();
-          ctx.arc(sx, sy, 3.4, 0, U.TAU);
-          ctx.fill();
-        }
-        ctx.globalAlpha = 1;
-        ctx.shadowBlur = 0;
-        const stunLabel = 'STUNNED';
-        ctx.font = '700 11px "Bahnschrift","Arial Narrow",sans-serif';
-        const stw = ctx.measureText(stunLabel).width + 16;
-        U.roundRect(ctx, -stw / 2, -24, stw, 19, 5);
-        ctx.fillStyle = 'rgba(205,48,58,.88)';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,.85)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        U.text(ctx, stunLabel, 0, -14, { size: 11, weight: 800, color: '#fff' });
-        ctx.restore();
-      }
-    }
+    // No on-court handler prompts or stun badges — the arena stays clean for
+    // local two-player play. Keyboards simply lock briefly on a whiffed steal.
   };
 
   /* ------------------------------------------------------------
@@ -385,22 +349,6 @@
         ctx.arc(p.x, p.y, p.size * 2, 0, U.TAU);
         ctx.fill();
         ctx.restore();
-      } else if (p.kind === 'stun_star'){
-        ctx.save();
-        ctx.globalAlpha = a;
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rot);
-        ctx.fillStyle = p.color;
-        ctx.shadowColor = p.color;
-        ctx.shadowBlur = 10;
-        ctx.beginPath();
-        ctx.moveTo(0, -p.size);
-        ctx.quadraticCurveTo(0, 0, p.size, 0);
-        ctx.quadraticCurveTo(0, 0, 0, p.size);
-        ctx.quadraticCurveTo(0, 0, -p.size, 0);
-        ctx.quadraticCurveTo(0, 0, 0, -p.size);
-        ctx.fill();
-        ctx.restore();
       } else if (p.kind === 'tear'){
         ctx.save();
         ctx.globalAlpha = a * 0.95;
@@ -443,6 +391,61 @@
      countdown + quarter banner
      ------------------------------------------------------------ */
   Engine.drawPhaseOverlay = function(ctx, t){
+    /* ---- buzzer beater spectacle ---------------------------------- */
+    if (this.buzzerBanner > 0){
+      const life = 3.5;
+      const k = 1 - U.clamp(this.buzzerBanner / life, 0, 1);
+      const a = Math.min(1, k * 8) * Math.min(1, this.buzzerBanner / .55);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const bg = ctx.createRadialGradient(C.W / 2, 330, 40, C.W / 2, 330, 760);
+      bg.addColorStop(0, `rgba(255,200,90,${.42 * a})`);
+      bg.addColorStop(.45, `rgba(255,140,40,${.16 * a})`);
+      bg.addColorStop(1, 'rgba(255,90,20,0)');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, C.W, C.H);
+
+      // rotating god-rays
+      ctx.translate(C.W / 2, 330);
+      ctx.rotate(t * .35);
+      ctx.globalAlpha = a * .16;
+      ctx.fillStyle = '#ffd166';
+      for (let i = 0; i < 16; i++){
+        ctx.rotate(Math.PI / 8);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(780, -30);
+        ctx.lineTo(780, 30);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      const pop = .72 + U.easeOutBack(U.clamp(k * 5, 0, 1)) * .28;
+      const breathe = 1 + Math.sin(this.buzzerBanner * 9) * .02;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.translate(C.W / 2, 340);
+      ctx.scale(pop * breathe, pop * breathe);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      U.drawSpaced(ctx, 'AT THE HORN', 0, -120, 9, { size: 18, weight: 800, color: '#ffe9a8', shadow: 'rgba(255,170,50,.8)', blur: 14 });
+      ctx.font = '700 96px "Bahnschrift","Arial Narrow",sans-serif';
+      ctx.lineWidth = 15;
+      ctx.strokeStyle = 'rgba(12,6,0,.55)';
+      ctx.strokeText('BUZZER BEATER', 0, 10);
+      const tg = ctx.createLinearGradient(0, -62, 0, 74);
+      tg.addColorStop(0, '#ffffff');
+      tg.addColorStop(.45, '#ffe39a');
+      tg.addColorStop(1, '#ff8a1c');
+      ctx.fillStyle = tg;
+      ctx.shadowColor = 'rgba(255,150,30,.9)';
+      ctx.shadowBlur = 72;
+      ctx.fillText('BUZZER BEATER', 0, 10);
+      ctx.restore();
+    }
+
     if (this.phase === 'countdown' && this.countdownT > 0){
       const n = Math.ceil(this.countdownT - .55);
       if (n > 0){
