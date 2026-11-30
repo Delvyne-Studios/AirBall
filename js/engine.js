@@ -484,14 +484,11 @@
         }
 
         // movement: SPEED stat drives court velocity with a big, readable gap
-        // between burners (spd 99) and big men (spd 70). A small situational
-        // modifier applies on top: defenders are quicker in their own half,
-        // while the ball-handler is a touch slower attacking the far half.
-        const ownHalf = p.attackDir > 0 ? (p.x < C.W / 2) : (p.x > C.W / 2);
-        let ctxSpd = 1;
-        if (ownHalf) ctxSpd *= 1.07;
-        else if (p.hasBall) ctxSpd *= 0.90;
-        const maxSpd = (150 + p.data.attrs.spd * 3.1) * (p.hasBall ? 0.95 : 1) * (p.onFire ? 1.05 : 1) * ctxSpd;
+        // between burners (spd 99) and big men (spd 70). Court position is
+        // irrelevant — the only situational cost is possession: whoever holds
+        // the ball carries an extra body and moves visibly slower.
+        const maxSpd = (150 + p.data.attrs.spd * 3.1) *
+                       (p.hasBall ? 0.86 : 1) * (p.onFire ? 1.05 : 1);
         const accel = p.grounded ? (2200 + p.data.attrs.spd * 4.5) : 1200;
         if (p.dunk){
           this.updateDunk(p, dt);
@@ -816,25 +813,55 @@
       def.stateT = 0;
       def.vx = 0;
 
-      const off = this.players.find(p => p.hasBall);
+      const b = this.ball;
+      const H = this.playerH(def);
+      const handX = def.x + def.facing * .18 * H;
+      const handY = C.FLOOR_Y - def.z - 1.02 * H;
+
+      // Who has the ball? A live shot still belongs to the shooter for a beat,
+      // and a dunk that is just taking off still belongs to the dunker, so
+      // raking at them works until the ball is genuinely out of reach.
+      let off = this.players.find(p => p.hasBall);
+      let stripBall = null;                 // shot to rake out of the air
+      if (b && b.owner !== def){
+        if (!off && b.state === 'dunk' && b.owner && b.owner.dunk && b.owner.dunk.t < .22){
+          off = b.owner;
+        } else if (!off && b.state === 'shot' && b.shooter && b.shooter !== def && b.life < .30){
+          off = b.shooter;
+          stripBall = b;
+        }
+      }
 
       // DEFENSE sets a real reach. There is no probability roll: the strip
-      // connects whenever the handler is inside that reach and at a similar
-      // height. Anything else is a clean miss.
-      const reach = 96 + def.data.attrs.def * 0.9;   // DEF 50 ≈ 141px, DEF 99 ≈ 185px
+      // connects only when the handler is genuinely within arm's length.
+      const reach = 58 + def.data.attrs.def * 0.55;  // DEF 50 ≈ 85px, DEF 99 ≈ 112px
       const gap = off ? Math.abs(off.x - def.x) : Infinity;
-      const dz = off ? Math.abs(off.z - def.z) : Infinity;
+      const dz = off ? Math.abs((off.z || 0) - (def.z || 0)) : Infinity;
+      // A walked-in shot leaves the hand at release — the hand has to be on it.
+      const handOk = !stripBall || U.dist(stripBall.x, stripBall.y, handX, handY) <= 105;
 
-      const connect = !!off && off !== def && gap <= reach && dz <= 100 &&
-                      off.graceT <= 0 && off.state !== 'dunk';
+      // A dunk still in its takeoff is fair game — the ball is gathered at
+      // the body, so the normal grace window does not apply to it.
+      const dunkStrip = !!off && off.state === 'dunk' && !!off.dunk && off.dunk.t < .22;
+
+      const connect = !!off && off !== def && gap <= reach && dz <= 72 &&
+                      handOk && (off.graceT <= 0 || dunkStrip) &&
+                      (off.state !== 'dunk' || dunkStrip);
 
       if (connect){
-        const b = this.ball;
         const away = U.sign(off.x - def.x) || def.facing;
+
+        // A dunk stripped on the way up dies right there.
+        if (off.dunk){
+          off.dunk = null;
+          off.grounded = false;
+          off.vz = -30;
+        }
 
         // Handler loses the ball and is nudged off balance for a beat, but
         // keeps full control of their keyboard.
         off.hasBall = false;
+        off.streak = 0;
         off.charging = false;
         off.chargeT = 0;
         off.pickupLock = 0.55;
@@ -877,7 +904,7 @@
         def.state = 'steal';
         def.stateT = 0;
         const why = (!off || off === def) ? 'NOTHING THERE!'
-                  : (gap > reach ? 'OUT OF REACH!' : 'HELD ON!');
+                  : (gap > reach ? 'OUT OF REACH!' : (!handOk ? 'TOO HIGH!' : 'HELD ON!'));
         this.popup(why, def.x, C.FLOOR_Y - def.z - 200, '#ffb08a', 22, 1.0);
         AB.Audio.land(this.pan(def.x), 0.5);
       }
@@ -1349,8 +1376,11 @@
         }
       }
 
-      // playable bounds — never let the ball settle outside player reach
-      const BALL_L = C.COURT_L + 22, BALL_R = C.COURT_R - 22;
+      // playable bounds — the ball is free to leave the court footprint and
+      // only ever turns around on the screen frame. Up above the backboard
+      // there is nothing there to bounce off, and a ball resting behind the
+      // glass at floor level is recovered by the dead-corner escape below.
+      const BALL_L = 20, BALL_R = C.W - 20;
       if (b.x < BALL_L){
         b.x = BALL_L;
         if (b.vx < 0) b.vx = Math.abs(b.vx) * .45;
@@ -1361,7 +1391,8 @@
         if (b.vx > 0) b.vx = -Math.abs(b.vx) * .45;
         b.vx -= 26;
       }
-      if (b.y < 40 && b.vy < 0){ b.y = 40; b.vy = Math.abs(b.vy) * .4; }
+      // ceiling — the ball stops dead at the roof, it never kicks off it
+      if (b.y < 40 && b.vy < 0){ b.y = 40; b.vy = 0; }
 
       // dead-corner escape: a ball resting behind the backboard, on the board
       // top, or in a corner gets nudged back toward open court.
