@@ -60,6 +60,35 @@
     ctx.drawImage(src, 0, 0, cv.width, cv.height);
   }
 
+  /* Build the visual for one athlete: the finished FIFA-style card art when
+     it exists, otherwise the hand-drawn canvas portrait in a clearly marked
+     "card coming soon" frame. */
+  function cardMedia(d, kind){
+    const roster = kind === 'roster';
+    const box = document.createElement('div');
+    box.className = roster ? 'rc-media' : 'fc-media';
+    if (d.card){
+      const img = document.createElement('img');
+      img.src = d.card;
+      img.alt = d.name;
+      img.draggable = false;
+      img.className = roster ? 'rc-img' : 'fc-img';
+      box.appendChild(img);
+    } else {
+      const cv = document.createElement('canvas');
+      cv.width = roster ? 240 : 440;
+      cv.height = roster ? 400 : 520;
+      cv.className = roster ? 'rc-canvas' : 'fc-canvas';
+      paint(cv, d, roster ? 'roster' : 'card');
+      box.appendChild(cv);
+      const soon = document.createElement('div');
+      soon.className = roster ? 'rc-soon' : 'fc-soon';
+      soon.innerHTML = '<b>CARD<br>COMING SOON</b><span>' + d.short + '</span>';
+      box.appendChild(soon);
+    }
+    return box;
+  }
+
   /* ------------------------------------------------------------
      build
      ------------------------------------------------------------ */
@@ -109,22 +138,19 @@
     S.cards = [];
     ROSTER.forEach((d, i) => {
       const card = document.createElement('div');
-      card.className = 'roster-card';
+      card.className = 'roster-card' + (d.card ? ' has-art' : ' no-art');
       card.dataset.idx = i;
-      card.style.background =
-        'radial-gradient(115% 62% at 50% 16%, ' + U.rgba(d.colors.secondary, .22) + ', transparent 62%),' +
-        'linear-gradient(170deg, ' + U.darken(d.colors.primary, .44) + ' 0%, #0a111c 70%, #070b12 100%)';
+      card.style.setProperty('--card-tint', U.rgba(d.colors.primary, .55));
+      card.style.setProperty('--card-accent', d.colors.secondary);
 
-      const cv = document.createElement('canvas');
-      cv.width = 240; cv.height = 400;
-      paint(cv, d, 'roster');
+      const media = cardMedia(d, 'roster');
 
-      const fade = document.createElement('div');
-      fade.className = 'rc-fade';
+      const gloss = document.createElement('div');
+      gloss.className = 'rc-gloss';
 
-      const num = document.createElement('div');
-      num.className = 'rc-num';
-      num.textContent = '#' + d.num;
+      const ovr = document.createElement('div');
+      ovr.className = 'rc-ovr';
+      ovr.innerHTML = '<span>OVR</span><b>' + d.ovr + '</b>';
 
       const badges = document.createElement('div');
       badges.className = 'rc-badges';
@@ -136,26 +162,10 @@
       b2.textContent = 'P2';
       badges.appendChild(b1); badges.appendChild(b2);
 
-      const info = document.createElement('div');
-      info.className = 'rc-info';
-      const name = document.createElement('div');
-      name.className = 'rc-name';
-      name.textContent = d.short;
-      const sub = document.createElement('div');
-      sub.className = 'rc-sub';
-      const abbr = document.createElement('span');
-      abbr.textContent = d.abbr;
-      const ovr = document.createElement('b');
-      ovr.className = 'rc-ovr';
-      ovr.textContent = d.ovr;
-      sub.appendChild(abbr); sub.appendChild(ovr);
-      info.appendChild(name); info.appendChild(sub);
-
-      card.appendChild(cv);
-      card.appendChild(fade);
-      card.appendChild(num);
+      card.appendChild(media);
+      card.appendChild(gloss);
+      card.appendChild(ovr);
       card.appendChild(badges);
-      card.appendChild(info);
 
       card.addEventListener('click', () => onCardClick(i));
       grid.appendChild(card);
@@ -293,8 +303,10 @@
       $('pill-p' + n + '-name').textContent = d.short + (S.locked[side] ? ' [LOCKED]' : '');
 
       if (S.portraitKeys[side] !== d.id){
-        const cv = card.querySelector('.fc-portrait canvas');
-        paint(cv, d, 'card');
+        const old = portraitBox.querySelector('.fc-media');
+        if (old) old.remove();
+        const media = cardMedia(d, 'card');
+        portraitBox.insertBefore(media, portraitBox.firstChild);
         S.portraitKeys[side] = d.id;
         card.classList.remove('bump');
         void card.offsetWidth;

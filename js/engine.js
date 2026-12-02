@@ -488,7 +488,7 @@
         // irrelevant — the only situational cost is possession: whoever holds
         // the ball carries an extra body and moves visibly slower.
         const maxSpd = (150 + p.data.attrs.spd * 3.1) *
-                       (p.hasBall ? 0.86 : 1) * (p.onFire ? 1.05 : 1);
+                       (p.hasBall ? 0.90 : 1) * (p.onFire ? 1.05 : 1);
         const accel = p.grounded ? (2200 + p.data.attrs.spd * 4.5) : 1200;
         if (p.dunk){
           this.updateDunk(p, dt);
@@ -824,9 +824,9 @@
       let off = this.players.find(p => p.hasBall);
       let stripBall = null;                 // shot to rake out of the air
       if (b && b.owner !== def){
-        if (!off && b.state === 'dunk' && b.owner && b.owner.dunk && b.owner.dunk.t < .22){
+        if (!off && b.state === 'dunk' && b.owner && b.owner.dunk && b.owner.dunk.t < b.owner.dunk.dur * .60){
           off = b.owner;
-        } else if (!off && b.state === 'shot' && b.shooter && b.shooter !== def && b.life < .30){
+        } else if (!off && b.state === 'shot' && b.shooter && b.shooter !== def && b.life < .34){
           off = b.shooter;
           stripBall = b;
         }
@@ -838,13 +838,14 @@
       const gap = off ? Math.abs(off.x - def.x) : Infinity;
       const dz = off ? Math.abs((off.z || 0) - (def.z || 0)) : Infinity;
       // A walked-in shot leaves the hand at release — the hand has to be on it.
-      const handOk = !stripBall || U.dist(stripBall.x, stripBall.y, handX, handY) <= 105;
+      const handOk = !stripBall || U.dist(stripBall.x, stripBall.y, handX, handY) <= 118;
 
-      // A dunk still in its takeoff is fair game — the ball is gathered at
-      // the body, so the normal grace window does not apply to it.
-      const dunkStrip = !!off && off.state === 'dunk' && !!off.dunk && off.dunk.t < .22;
+      // A dunk is fair game right up until the slam, and a shooter can be
+      // stuffed while airborne — that is why the vertical window is generous.
+      const dunkStrip = !!off && off.state === 'dunk' && !!off.dunk && off.dunk.t < off.dunk.dur * .60;
+      const vertOK = dz <= (dunkStrip || stripBall ? 190 : 150);
 
-      const connect = !!off && off !== def && gap <= reach && dz <= 72 &&
+      const connect = !!off && off !== def && gap <= reach && vertOK &&
                       handOk && (off.graceT <= 0 || dunkStrip) &&
                       (off.state !== 'dunk' || dunkStrip);
 
@@ -904,7 +905,7 @@
         def.state = 'steal';
         def.stateT = 0;
         const why = (!off || off === def) ? 'NOTHING THERE!'
-                  : (gap > reach ? 'OUT OF REACH!' : (!handOk ? 'TOO HIGH!' : 'HELD ON!'));
+                  : (gap > reach ? 'OUT OF REACH!' : (!vertOK || !handOk ? 'TOO HIGH!' : 'HELD ON!'));
         this.popup(why, def.x, C.FLOOR_Y - def.z - 200, '#ffb08a', 22, 1.0);
         AB.Audio.land(this.pan(def.x), 0.5);
       }
@@ -1394,14 +1395,13 @@
       // ceiling — the ball stops dead at the roof, it never kicks off it
       if (b.y < 40 && b.vy < 0){ b.y = 40; b.vy = 0; }
 
-      // dead-corner escape: a ball resting behind the backboard, on the board
-      // top, or in a corner gets nudged back toward open court.
+      // dead-corner escape: a ball resting behind the backboard or in a
+      // screen corner gets nudged back toward open court. There is no board
+      // above the glass, so a ball floating up there is never kicked.
       const onFloor = b.y + b.r >= C.FLOOR_Y - 6;
       const slow = Math.abs(b.vx) < 46 && Math.abs(b.vy) < 46;
       const behindBoard = b.x < C.BOARD_L_X + 26 || b.x > C.BOARD_R_X - 26;
-      const onBoardTop = Math.abs(b.y - C.BOARD_TOP) < 30 &&
-        (Math.abs(b.x - C.BOARD_L_X) < 36 || Math.abs(b.x - C.BOARD_R_X) < 36);
-      if (slow && ((onFloor && (behindBoard || b.x < BALL_L + 40 || b.x > BALL_R - 40)) || onBoardTop)){
+      if (slow && onFloor && (behindBoard || b.x < BALL_L + 40 || b.x > BALL_R - 40)){
         b.vx = (b.x < C.W / 2 ? 1 : -1) * 240;
         b.vy = -360;
         b.catchable = true;

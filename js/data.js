@@ -78,6 +78,7 @@
     }),
     P({
       id:'lebron', name:'LeBron James', first:'LEBRON', short:'LEBRON', nick:'“THE KING”', num:'23',
+      card:'images players/Final Cards/James.png',
       team:'Los Angeles Lakers', abbr:'LAL', sig:'FREIGHT TRAIN · ALL-AROUND BEAST',
       colors:{ primary:'#552583', secondary:'#FDB927', dark:'#1C0E33', jersey:'#552583', trim:'#FDB927', text:'#FDB927' },
       skin:'#7b4d2c', skinShade:'#593319', skinLight:'#9c6640',
@@ -91,6 +92,7 @@
     }),
     P({
       id:'jordan', name:'Michael Jordan', first:'MICHAEL', short:'JORDAN', nick:'“AIR JORDAN”', num:'23',
+      card:'images players/Final Cards/Jordan.png',
       team:'Chicago Bulls', abbr:'CHI', sig:'TAKE FLIGHT · KILLER INSTINCT',
       colors:{ primary:'#CE1141', secondary:'#111111', dark:'#2A050C', jersey:'#CE1141', trim:'#ffffff', text:'#ffffff' },
       skin:'#724424', skinShade:'#512d14', skinLight:'#945e37',
@@ -104,6 +106,7 @@
     }),
     P({
       id:'kobe', name:'Kobe Bryant', first:'KOBE', short:'KOBE', nick:'“BLACK MAMBA”', num:'24',
+      card:'images players/Final Cards/Kobe.png',
       team:'Los Angeles Lakers', abbr:'LAL', sig:'MAMBA MENTALITY · UNGUARDABLE',
       colors:{ primary:'#FDB927', secondary:'#552583', dark:'#3A2A05', jersey:'#FDB927', trim:'#552583', text:'#552583' },
       skin:'#8c5631', skinShade:'#693a1d', skinLight:'#ab724b',
@@ -117,6 +120,7 @@
     }),
     P({
       id:'durant', name:'Kevin Durant', first:'KEVIN', short:'DURANT', nick:'“SLIM REAPER”', num:'35',
+      card:'images players/Final Cards/Durant.png',
       team:'Phoenix Suns', abbr:'PHX', sig:'7-FOOT SNIPER · UNCONTESTABLE',
       colors:{ primary:'#1D1160', secondary:'#E56020', dark:'#0C0728', jersey:'#1D1160', trim:'#E56020', text:'#E56020' },
       skin:'#673c20', skinShade:'#492612', skinLight:'#855232',
@@ -130,6 +134,7 @@
     }),
     P({
       id:'giannis', name:'Giannis Antetokounmpo', first:'GIANNIS', short:'GIANNIS', nick:'“GREEK FREAK”', num:'34',
+      card:'images players/Final Cards/Giannis.png',
       team:'Milwaukee Bucks', abbr:'MIL', sig:'SUPERHUMAN REACH · RIM DESTROYER',
       colors:{ primary:'#00471B', secondary:'#EEE1C6', dark:'#03240E', jersey:'#00471B', trim:'#EEE1C6', text:'#EEE1C6' },
       skin:'#57341b', skinShade:'#3d210e', skinLight:'#744a2c',
@@ -143,6 +148,7 @@
     }),
     P({
       id:'doncic', name:'Luka Dončić', first:'LUKA', short:'LUKA', nick:'“LUKA MAGIC”', num:'77',
+      card:'images players/Final Cards/Doncic.png',
       team:'Dallas Mavericks', abbr:'DAL', sig:'STEPBACK WIZARD · TRIPLE-DOUBLE',
       colors:{ primary:'#00538C', secondary:'#B8C4CA', dark:'#001A2E', jersey:'#00538C', trim:'#B8C4CA', text:'#B8C4CA' },
       skin:'#e2b994', skinShade:'#bf936f', skinLight:'#f5d0b0',
@@ -156,6 +162,7 @@
     }),
     P({
       id:'shaq', name:"Shaquille O'Neal", first:'SHAQ', short:'SHAQ', nick:'“THE DIESEL”', num:'34',
+      card:'images players/Final Cards/Shaq.png',
       team:'Los Angeles Lakers', abbr:'LAL', sig:'MOST DOMINANT EVER · RIM CRUSHER',
       colors:{ primary:'#552583', secondary:'#FDB927', dark:'#1C0E33', jersey:'#552583', trim:'#FDB927', text:'#FDB927' },
       skin:'#593319', skinShade:'#3e200e', skinLight:'#784a29',
@@ -182,6 +189,7 @@
     }),
     P({
       id:'jokic', name:'Nikola Jokić', first:'NIKOLA', short:'JOKIC', nick:'“THE JOKER”', num:'15',
+      card:'images players/Final Cards/Jokic.png',
       team:'Denver Nuggets', abbr:'DEN', sig:'SOMBOR SHUFFLE · HOOPS IQ',
       colors:{ primary:'#0E2240', secondary:'#FEC524', dark:'#050d1c', jersey:'#0E2240', trim:'#FEC524', text:'#FEC524' },
       skin:'#e8c2a2', skinShade:'#c69e7e', skinLight:'#f9d9bd',
