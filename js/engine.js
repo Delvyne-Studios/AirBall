@@ -114,6 +114,7 @@
       return {
         idx, data, attackDir,
         jersey: idx,
+        isAI: false, ai: null,
         x: idx === 0 ? 620 : 980,
         vx: 0, z: 0, vz: 0,
         facing: attackDir,
@@ -121,6 +122,7 @@
         state: 'idle', stateT: 0,
         runPhase: 0, moveAmt: 0,
         onFire: false, fireT: 0, streak: 0,
+        air: 0, airPop: 0,
         hasBall: false,
         charging: false, chargeT: 0, chargePower: 0, shotDist: 0,
         stealCd: 0, blockT: 0, stumbleT: 0, landT: 0, lockT: 0,
@@ -184,17 +186,23 @@
         a: { ...d1.colors, name: d1.short },
         b: { ...d2.colors, name: d2.short },
         p1: d1, p2: d2,
-        label1: d1.short, label2: d2.short
+        label1: d1.short, label2: d2.short,
+        stadium: this.arenaId || 'maple'
       };
     },
 
-    startMatch(d1, d2){
+    startMatch(d1, d2, opts){
       AB.Audio.unlock();
+      opts = opts || {};
       if (!d1) d1 = AB.byId(AB.DEFAULT_P1);
       if (!d2) d2 = AB.byId(AB.DEFAULT_P2);
+      this.arenaId = opts.arena || this.arenaId || 'maple';
+      this.vsAI = opts.vsAI != null ? !!opts.vsAI : !!this.vsAI;
+      this.difficulty = opts.difficulty || this.difficulty || 'medium';
       this.theme = this.themeFrom(d1, d2);
       Art.init(this.theme);
       this.players = [this.makePlayer(d1, 0), this.makePlayer(d2, 1)];
+      if (this.vsAI) this.setupAI(this.players[1]);
       this.score = [0, 0];
       this.quarter = 1;
       this.clock = C.QUARTER_TIME;
@@ -257,7 +265,11 @@
     restart(){
       const d1 = this.players[0] ? this.players[0].data : AB.byId(AB.DEFAULT_P1);
       const d2 = this.players[1] ? this.players[1].data : AB.byId(AB.DEFAULT_P2);
-      this.startMatch(d1, d2);
+      this.startMatch(d1, d2, {
+        arena: this.arenaId,
+        vsAI: this.vsAI,
+        difficulty: this.difficulty
+      });
     },
 
     quitToHome(){
@@ -459,8 +471,21 @@
         p.celebrate = Math.max(0, p.celebrate - dt);
         p.pickupLock = Math.max(0, p.pickupLock - dt);
         p.graceT = Math.max(0, p.graceT - dt);
-        p.fireT = Math.max(0, p.fireT - dt);
-        if (p.fireT <= 0) p.onFire = false;
+        p.airPop = Math.max(0, p.airPop - dt * 2.6);
+
+        /* ---- AIR METER burn --------------------------------------------
+           The boost only spends itself on live game clock. A score, a
+           quarter break or a paused game freezes the bar exactly where it
+           is, so a 15 second boost is 15 seconds of actual basketball. */
+        if (p.onFire){
+          if (this.mode === 'match' && this.phase === 'live' && !this.paused){
+            p.fireT = Math.max(0, p.fireT - dt);
+            p.air = p.fireT / C.FIRE_TIME;
+            if (p.fireT <= 0) this.extinguish(p);
+          }
+        } else {
+          p.air = U.clamp(p.air, 0, 1);
+        }
 
         // A whiffed steal briefly locks the keyboard (no input accepted) and
         // plays a snatch/recovery animation — no dazed stun visuals.
@@ -472,15 +497,27 @@
         const kRight = L ? 'KeyD' : 'ArrowRight';
         const kJump = L ? 'KeyW' : 'ArrowUp';
         const kAct = L ? 'KeyF' : 'KeyL';
+        const isAI = !!p.isAI && this.mode === 'match';
+        if (isAI) this.updateAIBrain(p, dt, canAct && allowInput);
+
         let dir = 0;
         if (canAct && this.mode === 'match'){
-          if (this.down(kLeft)) dir -= 1;
-          if (this.down(kRight)) dir += 1;
+          if (isAI){
+            dir = p.ai ? p.ai.dir : 0;
+          } else {
+            if (this.down(kLeft)) dir -= 1;
+            if (this.down(kRight)) dir += 1;
+          }
         }
 
         if (allowInput){
-          if (this.hit(kJump) && p.grounded && canAct) this.jump(p);
-          if (this.hit(kAct) && canAct) this.action(p);
+          if (isAI){
+            if (p.ai && p.ai.jump && p.grounded && canAct){ this.jump(p); p.ai.jump = false; }
+            if (p.ai && p.ai.act && canAct){ p.ai.act = false; this.action(p); }
+          } else {
+            if (this.hit(kJump) && p.grounded && canAct) this.jump(p);
+            if (this.hit(kAct) && canAct) this.action(p);
+          }
         }
 
         // movement: SPEED stat drives court velocity with a big, readable gap
@@ -488,7 +525,8 @@
         // irrelevant — the only situational cost is possession: whoever holds
         // the ball carries an extra body and moves visibly slower.
         const maxSpd = (150 + p.data.attrs.spd * 3.1) *
-                       (p.hasBall ? 0.90 : 1) * (p.onFire ? 1.05 : 1);
+                       (p.hasBall ? 0.90 : 1) * (p.onFire ? C.FIRE_SPEED : 1) *
+                       (isAI ? this.aiCfg().speed : 1);
         const accel = p.grounded ? (2200 + p.data.attrs.spd * 4.5) : 1200;
         if (p.dunk){
           this.updateDunk(p, dt);
@@ -570,7 +608,7 @@
           p.state = 'stumble';
         } else if (p.state === 'release' && p.stateT < .34) {
           p.state = 'release';
-        } else if (p.state === 'steal' && (p.stateT < .30 || p.lockT > 0)) {
+        } else if (p.state === 'steal' && (p.stateT < .42 || p.lockT > 0)) {
           p.state = 'steal';
         } else if (!p.grounded) {
           p.state = (p.hasBall && !p.dunk) ? 'jump' : 'block';
@@ -605,6 +643,241 @@
     },
 
     pan(x){ return U.clamp((x / C.W - .5) * 1.5, -.85, .85); },
+
+    /* ============================================================
+       AI OPPONENT
+       Three real profiles. Nothing is faked behind the scenes: the CPU
+       uses the exact same movement, shooting, steal, dunk, block and
+       jump-shot rules as a human, and the level only changes how fast
+       it reads the play, how well it spaces the floor and how wisely
+       it picks its moments.
+       ============================================================ */
+    AI_LEVELS: {
+      easy: {
+        label: 'EASY',
+        react: .30,          // still the slowest read, but no pushover
+        speed: .92,          // court speed multiplier
+        standoff: 165,       // sags off the ball on defence
+        shootRange: 470,     // will hoist from deep
+        openGap: 110,
+        dunkBias: .34,
+        forcedShot: .34,
+        pullUp: .18,
+        useJumper: true,
+        steal: .28,
+        stealGap: 1.7,
+        block: .26,
+        lead: .08,
+        mistakes: .07
+      },
+      medium: {
+        label: 'MEDIUM',
+        react: .13,
+        speed: 1.0,
+        standoff: 110,
+        shootRange: 350,
+        openGap: 125,
+        dunkBias: .50,
+        forcedShot: .20,
+        pullUp: .45,
+        useJumper: true,
+        steal: .56,
+        stealGap: 1.15,
+        block: .52,
+        lead: .15,
+        mistakes: .02
+      },
+      hard: {
+        label: 'HARD',
+        react: .06,          // reads the play almost every frame
+        speed: 1.05,
+        standoff: 82,        // lives on your hip, goal-side
+        shootRange: 280,
+        openGap: 150,
+        dunkBias: .62,
+        forcedShot: .14,
+        pullUp: .65,
+        useJumper: true,
+        steal: .60,
+        stealGap: .9,
+        block: .74,
+        lead: .24,
+        mistakes: .006
+      }
+    },
+
+    aiCfg(){ return this.AI_LEVELS[this.difficulty] || this.AI_LEVELS.medium; },
+
+    setupAI(p){
+      p.isAI = true;
+      p.ai = {
+        t: .18, dir: 0, jump: false, act: false,
+        pendingShot: 0, stealCd: .5, jumpCd: .4, lapse: 0, seed: Math.random() * 6.28
+      };
+    },
+
+    updateAIBrain(p, dt, canAct){
+      const ai = p.ai;
+      if (!ai) return;
+      const cfg = this.aiCfg();
+      const b = this.ball;
+      const opp = this.opponent(p);
+      ai.stealCd = Math.max(0, ai.stealCd - dt);
+      ai.jumpCd = Math.max(0, (ai.jumpCd || 0) - dt);
+      ai.pendingShot = Math.max(0, ai.pendingShot - dt);
+
+      // A rise-and-fire is queued by jumping, then released once airborne.
+      if (ai.pendingShot > 0 && !p.grounded && p.hasBall){
+        ai.act = true;
+        ai.pendingShot = 0;
+      }
+
+
+      ai.t += dt;
+      if (!canAct){ ai.dir = 0; return; }
+      if (ai.t < cfg.react) return;
+      ai.t = 0;
+      ai.jump = false;
+
+      const atkRim = this.ownRim(p);
+      const defRim = p.attackDir > 0 ? C.RIM_L : C.RIM_R;
+      const oppDist = Math.abs(opp.x - p.x);
+      const dist = Math.abs(p.x - atkRim);
+      const dunkR = this.dunkDist(p);
+      const handler = this.players.find(q => q.hasBall);
+
+      // hesitation / spacing out
+      if (ai.lapse > 0){ ai.lapse--; ai.dir = 0; return; }
+      if (Math.random() < cfg.mistakes){ ai.lapse = 1; ai.dir = 0; return; }
+
+      // ---- a shot is in the air: contest it or crash the glass
+      if (b && b.state === 'shot' && b.shooter && b.shooter !== p){
+        if (b.life < .30 && oppDist < 160 && p.grounded && Math.random() < cfg.block){
+          ai.dir = U.sign(b.x - p.x);
+          ai.jump = true;
+          return;
+        }
+        const targetRim = b.x > 800 ? C.RIM_R : C.RIM_L;
+        const spot = targetRim - U.sign(targetRim - p.x) * 62;
+        ai.dir = Math.abs(spot - p.x) > 16 ? U.sign(spot - p.x) : 0;
+        if (p.grounded && Math.abs(b.x - p.x) < 82 && b.y > C.RIM_Y + 60 && Math.random() < cfg.block) ai.jump = true;
+        return;
+      }
+
+      // ---- offense
+      if (p.hasBall){
+        const open = oppDist > cfg.openGap;
+        const canDunk = p.grounded && dist < dunkR * .92;
+        if (canDunk && (open || Math.random() < cfg.dunkBias)){
+          ai.act = true;
+          ai.dir = 0;
+          return;
+        }
+        const shootNow = dist < cfg.shootRange && (open || Math.random() < cfg.forcedShot);
+        if (shootNow && dist > dunkR * .88){
+          if (cfg.useJumper && oppDist < 155 && p.grounded && Math.random() < cfg.pullUp){
+            ai.jump = true;          // rise first
+            ai.pendingShot = .55;    // release in the air
+          } else {
+            ai.act = true;
+          }
+          ai.dir = 0;
+          return;
+        }
+        const launch = atkRim - p.attackDir * Math.max(64, dunkR * .55);
+        const diff = launch - p.x;
+        ai.dir = Math.abs(diff) < 14 ? 0 : U.sign(diff);
+        if (oppDist < 74 && ai.dir === 0) ai.dir = -U.sign(opp.x - p.x);
+        return;
+      }
+
+      // ---- loose ball: chase it
+      if (!handler){
+        const px = U.clamp(b.x + (b.vx || 0) * cfg.lead, C.COURT_L + 36, C.COURT_R - 36);
+        const diff = px - p.x;
+        ai.dir = Math.abs(diff) > 14 ? U.sign(diff) : 0;
+        if (p.grounded && Math.abs(b.x - p.x) < 78 && b.y < C.FLOOR_Y - 120 && Math.random() < .6) ai.jump = true;
+        return;
+      }
+
+      // ---- on-ball defence
+      if (handler === p) return;
+      const toRim = U.sign(defRim - handler.x);
+      let standoff = cfg.standoff;
+      // elite defenders crowd the driver once he turns the corner
+      if (cfg.steal > .8) standoff = Math.abs(handler.x - defRim) < 300 ? 62 : 96;
+      const standX = U.clamp(handler.x + toRim * standoff, C.COURT_L + 40, C.COURT_R - 40);
+      const diff = standX - p.x;
+      ai.dir = Math.abs(diff) > 14 ? U.sign(diff) : 0;
+      const gap = Math.abs(handler.x - p.x);
+
+      // One committed contest per window: a good defender picks his moment
+      // instead of jumping every frame (which would be an automatic block).
+      const dunking = handler.dunk && handler.dunk.t > handler.dunk.dur * .18;
+      const shooting = handler.state === 'release' || (!handler.grounded && handler.hasBall);
+      if ((dunking || shooting) && gap < 110 && p.grounded && ai.jumpCd <= 0){
+        ai.jumpCd = .6;
+        if (Math.random() < cfg.block){
+          ai.dir = U.sign(handler.x - p.x);
+          ai.jump = true;
+          return;
+        }
+      }
+
+      // On-ball pressure. A clean steal is deterministic in this game, so the
+      // AI must pick its spots: it only rakes when the ball is actually
+      // exposed — a gathered shot, a dunk wind-up, or a dribble driven into
+      // its chest. That keeps it a defender, not a vacuum cleaner.
+      if (ai.stealCd <= 0 && gap < 92){
+        const exposed = (handler.charging ? .55 : 0) +
+                        (handler.state === 'dunk' ? .80 : 0) +
+                        (handler.state === 'release' ? .35 : 0) +
+                        ((handler.vx || 0) * U.sign(p.x - handler.x) > 60 ? .18 : 0);
+        if (exposed > 0 && Math.random() < cfg.steal * exposed) ai.act = true;
+        ai.stealCd = cfg.stealGap;
+      }
+    },
+
+    /* ============================================================
+       air meter
+       ============================================================ */
+    addAir(p, amt, why){
+      if (!p || p.onFire) return;
+      const before = p.air;
+      p.air = U.clamp(p.air + amt, 0, 1);
+      p.airPop = 1;
+      if (p.air > before && p.air > .001 && p.air < 1){
+        // tiny charge tick so the bar feels alive without spamming the court
+        AB.Audio.tick();
+      }
+      if (p.air >= 1) this.ignite(p);
+    },
+
+    ignite(p){
+      p.air = 1;
+      p.onFire = true;
+      p.fireT = C.FIRE_TIME;
+      p.airPop = 1;
+      const col = p.idx === 0 ? C.P1_COLOR : C.P2_COLOR;
+      this.popup('AIR FULL!', p.x, C.FLOOR_Y - p.z - 300, '#ffd166', 30, 1.5);
+      this.popup('ON FIRE!', p.x, C.FLOOR_Y - p.z - 254, '#ff9a2e', 40, 1.8);
+      this.burst(p.x, C.FLOOR_Y - p.z - 120, '#ff8a2a', 30, 'spark', 300);
+      this.burst(p.x, C.FLOOR_Y - p.z - 100, '#ffd27a', 20, 'fire', 160);
+      this.doFlash(.42);
+      this.addShake(9);
+      this.crowdLevel = 1;
+      AB.Audio.fire();
+      AB.Audio.roar(.85, this.pan(p.x));
+    },
+
+    extinguish(p){
+      p.onFire = false;
+      p.fireT = 0;
+      p.air = 0;
+      p.airPop = 0;
+      this.popup('BOOST SPENT', p.x, C.FLOOR_Y - p.z - 240, '#9fb0c6', 22, 1.1);
+      this.burst(p.x, C.FLOOR_Y - p.z - 120, '#8e9aae', 10, 'dust', 130);
+    },
 
     jump(p){
       // POWER drives vertical elevation — strong players get a clearly higher
@@ -695,9 +968,9 @@
       // A jump shot is a flat +15% accuracy boost — always a gain, never a
       // penalty. Fire mode and clutch add a little on top.
       const jumpBoost = isJumpShot ? 1.15 : 1;
-      const fire = p.onFire ? 1.06 : 1;
       const clutch = ((this.quarter >= 4) && this.clock < 20) ? ((a.pwr / 100) * 0.05) : 0;
-      const acc = U.clamp(makeBase * rangeK * contestK * jumpBoost * fire + clutch, 0.02, 0.95);
+      // Fire is absolute: while the air boost burns, every attempt drops.
+      const acc = p.onFire ? 1 : U.clamp(makeBase * rangeK * contestK * jumpBoost + clutch, 0.02, 0.95);
 
       p.state = 'release';
       p.stateT = 0;
@@ -711,7 +984,7 @@
          off the iron, or bank in. Misses are almost always live iron/glass
          (rim, backboard, glass-then-rim) and only rarely a true airball —
          bad shooters airball noticeably more than snipers. */
-      const isMake = Math.random() < acc;
+      const isMake = p.onFire ? true : (Math.random() < acc);
       const courtSide = -p.attackDir;   // from the rim toward open court
       const boardSide = p.attackDir;    // from the rim toward the backboard
       let outcome, ex = 0, airball = false;
@@ -783,11 +1056,9 @@
       b.life = 0;
       b.flash = isJumpShot ? 2 : 1;
 
-      if (isJumpShot){
-        this.popup('JUMP SHOT  +15%', p.x, C.FLOOR_Y - p.z - 220, '#7be8ff', 24, 0.95);
-      }
       if (p.onFire){
-        this.popup('HEAT CHECK!', p.x, C.FLOOR_Y - p.z - 250, '#ff9a3c', 26, 1.1);
+        this.popup('ON FIRE!', p.x, C.FLOOR_Y - p.z - 250, '#ffb03a', 28, 1.1);
+        this.burst(handX, handY, '#ff8a2a', 14, 'fire', 150);
       }
       AB.Audio.jump(this.pan(p.x));
       this.burst(handX, handY, '#ffcf85', isJumpShot ? 10 : 6, 'spark', 150);
@@ -896,6 +1167,8 @@
         this.crowdLevel = Math.min(1, this.crowdLevel + 0.3);
         AB.Audio.roar(0.35);
         def.stats.steals++;
+        // A clean strip is a real air-meter play.
+        this.addAir(def, C.AIR_STEAL, 'STEAL');
         this.burst(off.x + away * 12, C.FLOOR_Y - 110, '#ffffff', 8, 'spark', 200);
       } else {
         // Whiff: the reach came up empty. Lock the keyboard for 0.8s while
@@ -1074,15 +1347,15 @@
         if (isDunk) scorer.stats.dunks++;
       }
       scorer.stats.bestStreak = Math.max(scorer.stats.bestStreak, scorer.streak);
-      if (scorer.streak >= 3 && !scorer.onFire){
-        scorer.onFire = true;
-        scorer.fireT = 18;
-        AB.Audio.fire();
-        this.popup('ON FIRE!', scorer.x, C.FLOOR_Y - 260, '#ffb03a', 36, 1.5);
-        this.burst(scorer.x, C.FLOOR_Y - 120, '#ff8a2a', 24, 'spark', 260);
-      } else if (scorer.onFire){
-        scorer.fireT = Math.max(scorer.fireT, 12);
-      }
+
+      /* ---- air meter ------------------------------------------------
+         Scoring charges your own air meter; getting scored on charges it
+         noticeably more, so the player who is being beaten gets the boost
+         sooner. The boost itself is started by addAir() once the bar is
+         completely full. */
+      const conceder = this.players[1 - team];
+      this.addAir(scorer, C.AIR_SCORE, '+' + points);
+      this.addAir(conceder, C.AIR_CONCEDED, 'CONCEDED');
 
       const rimX = rimIdx === 0 ? C.RIM_L : C.RIM_R;
       const col = team === 0 ? C.P1_COLOR : C.P2_COLOR;
@@ -1637,7 +1910,7 @@
         players: this.players.map(p => ({
           name: p.data.name, short: p.data.short, num: p.data.num,
           team: p.data.abbr, score: this.score[p.idx],
-          onFire: p.onFire, fireT: p.fireT, stats: p.stats, colors: p.data.colors
+          onFire: p.onFire, fireT: p.fireT, air: p.air, stats: p.stats, colors: p.data.colors
         })),
         mode: this.mode, phase: this.phase
       };

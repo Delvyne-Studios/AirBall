@@ -45,11 +45,28 @@
       AB.UI.showSelect();
       return;
     }
+    if (screen === 'mode'){
+      AB.UI.showMode();
+      return;
+    }
+    if (screen === 'court'){
+      AB.UI.setSetup({
+        mode: q.get('ai') === '1' ? 'ai' : 'local',
+        diff: q.get('diff') || undefined,
+        arena: q.get('arena') || undefined
+      });
+      AB.UI.showCourt();
+      return;
+    }
     if (!screen) return;
     const d1 = AB.byId(p1 || AB.DEFAULT_P1);
     const d2 = AB.byId(p2 || AB.DEFAULT_P2);
     setTimeout(() => {
-      AB.Engine.startMatch(d1, d2);
+      AB.Engine.startMatch(d1, d2, {
+        arena: q.get('arena') || undefined,
+        vsAI: q.get('ai') === '1',
+        difficulty: q.get('diff') || undefined
+      });
       if (q.get('live') === '1') AB.Engine.countdownT = 0.05;
       if (screen === 'pause'){
         setTimeout(() => AB.Engine.pause(), 1300);

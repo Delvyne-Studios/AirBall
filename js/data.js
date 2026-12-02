@@ -28,6 +28,18 @@
     OVERTIME_TIME: 30,
     PICKUP_RADIUS: 58,
 
+    /* ---- AIR METER ----
+       The meter fills on plays and empties as the fire boost burns.
+       Conceding is worth more than scoring, so a player who is getting
+       worked still builds towards a comeback.
+       FIRE_TIME is game-clock seconds (dead balls, breaks and pauses do
+       not tick it down). */
+    AIR_SCORE: 0.13,
+    AIR_CONCEDED: 0.23,
+    AIR_STEAL: 0.12,
+    FIRE_TIME: 15,
+    FIRE_SPEED: 1.30,
+
     P1_COLOR: '#37d9ff',
     P2_COLOR: '#ff6440'
   };
@@ -221,6 +233,6 @@
   }
 
   AB.byId = id => AB.ROSTER.find(p => p.id === id);
-  AB.DEFAULT_P1 = 'curry';
-  AB.DEFAULT_P2 = 'jordan';
+  AB.DEFAULT_P1 = 'jordan';
+  AB.DEFAULT_P2 = 'lebron';
 })();

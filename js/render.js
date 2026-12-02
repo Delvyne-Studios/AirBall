@@ -109,7 +109,6 @@
      floor marks
      ------------------------------------------------------------ */
   Engine.drawFloorMarks = function(ctx, t){
-    const att = this.mode === 'attract';
     for (const p of this.players){
       const col = p.idx === 0 ? C.P1_COLOR : C.P2_COLOR;
       const has = p.hasBall;
@@ -126,27 +125,6 @@
       ctx.restore();
     }
 
-    // dunk zone glow when a player is inside it with the ball
-    if (!att){
-      for (const p of this.players){
-        if (!p.hasBall) continue;
-        const d = this.distToRim(p);
-        const maxDunk = this.dunkDist ? this.dunkDist(p) : C.DUNK_DIST;
-        if (d < maxDunk + 10){
-          const k = 1 - U.clamp(d / (maxDunk + 10), 0, 1);
-          const rim = this.ownRim(p);
-          const col = p.idx === 0 ? C.P1_COLOR : C.P2_COLOR;
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          const g = ctx.createRadialGradient(rim, C.FLOOR_Y, 20, rim, C.FLOOR_Y, maxDunk + 90);
-          g.addColorStop(0, U.rgba(col, .07 + k * .1));
-          g.addColorStop(1, U.rgba(col, 0));
-          ctx.fillStyle = g;
-          ctx.fillRect(rim - 380, 700, 760, 200);
-          ctx.restore();
-        }
-      }
-    }
   };
 
   /* ------------------------------------------------------------
@@ -175,11 +153,13 @@
     }
     ctx.restore();
 
-    // fade the reflection into the wood
+    // fade the reflection into whatever surface this stadium plays on
+    const st = Art.st || {};
+    const rf = st.reflect || { a: 'rgba(120,75,35,0)', b: 'rgba(110,68,30,.28)', c: 'rgba(60,35,14,.55)' };
     const g = ctx.createLinearGradient(0, C.FLOOR_Y, 0, 900);
-    g.addColorStop(0, 'rgba(120,75,35,0)');
-    g.addColorStop(.55, 'rgba(110,68,30,.28)');
-    g.addColorStop(1, 'rgba(60,35,14,.55)');
+    g.addColorStop(0, rf.a);
+    g.addColorStop(.55, rf.b);
+    g.addColorStop(1, rf.c);
     ctx.fillStyle = g;
     ctx.fillRect(0, C.FLOOR_Y, C.W, 86);
   };

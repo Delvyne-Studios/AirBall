@@ -30,9 +30,17 @@
     scoreTimers: [null, null],
     stripTimer: null,
     howFrom: 'home',
-    cards: null
+    cards: null,
+    mode: 'local',   // 'local' | 'ai'
+    diff: 'medium',  // 'easy' | 'medium' | 'hard'
+    arena: 'maple',
+    courtCards: null,
+    // the last legend a human picked for P2, so a detour through 1vCPU
+    // does not leave the CPU's card in a local 1v1
+    humanPick2: Math.max(0, ROSTER.findIndex(d => d.id === AB.DEFAULT_P2))
   };
 
+  const DIFF_LABEL = { easy: 'EASY', medium: 'MEDIUM', hard: 'HARD' };
   const cache = new Map();
   const KINDS = {
     card:   { w: 440, h: 520, opt: { bg: false } },
@@ -110,14 +118,24 @@
     for (let pass = 0; pass < 2; pass++){
       ROSTER.forEach((d, i) => {
         const card = document.createElement('div');
-        card.className = 'hr-card';
+        card.className = 'hr-card' + (d.card ? ' has-art' : ' no-art');
         card.title = d.name + ' · OVR ' + d.ovr;
-        const cv = document.createElement('canvas');
-        cv.width = 200; cv.height = 250;
-        paint(cv, d, 'hr');
+        if (d.card){
+          /* finished FIFA-style card art */
+          const img = document.createElement('img');
+          img.src = d.card;
+          img.alt = d.name;
+          img.draggable = false;
+          img.className = 'hr-img';
+          card.appendChild(img);
+        } else {
+          const cv = document.createElement('canvas');
+          cv.width = 200; cv.height = 250;
+          paint(cv, d, 'hr');
+          card.appendChild(cv);
+        }
         const label = document.createElement('span');
         label.textContent = d.short;
-        card.appendChild(cv);
         card.appendChild(label);
         card.addEventListener('click', () => {
           if (S.screen !== 'home') return;
@@ -174,6 +192,108 @@
   }
 
   /* ------------------------------------------------------------
+     match setup: 1v1 / vs CPU, difficulty, court
+     ------------------------------------------------------------ */
+  /* The CPU always fields a legend that fits the level: a role player on
+     easy, a star on medium, the best card in the game on hard. */
+  function aiLegend(){
+    const order = ROSTER.map((d, i) => ({ d, i })).sort((a, b) => a.d.ovr - b.d.ovr);
+    const pos = S.diff === 'easy' ? 1
+      : (S.diff === 'hard' ? order.length - 1 : Math.floor(order.length / 2));
+    let pick = order[U.clamp(pos, 0, order.length - 1)];
+    if (pick.i === S.pick[0]) pick = order.find(o => o.i !== S.pick[0]) || pick;
+    return pick.i;
+  }
+
+  function refreshHint(){
+    const hint = $('roster-hint');
+    if (hint) hint.classList.toggle('ai', S.mode === 'ai');
+  }
+
+  /* The mode cards are the choice: clicking one accepts that mode. CPU
+     opens its levels; local goes straight to the legends. */
+  function chooseMode(m){
+    AB.Audio.lock();
+    setMode(m);
+    if (m === 'ai') openLevels();
+    else showSelect();
+  }
+
+  function openLevels(){
+    const main = $('mode-main'), lv = $('mode-levels');
+    if (main) main.classList.add('levels');
+    if (lv) lv.classList.remove('is-hidden');
+    AB.Audio.ui();
+  }
+
+  function closeLevels(){
+    const main = $('mode-main'), lv = $('mode-levels');
+    if (main) main.classList.remove('levels');
+    if (lv) lv.classList.add('is-hidden');
+    AB.Audio.uiBack();
+  }
+
+  function levelsOpen(){
+    const lv = $('mode-levels');
+    return !!lv && !lv.classList.contains('is-hidden');
+  }
+
+  /* Picking a level locks the mode and moves to the legends. */
+  function pickLevel(d){
+    setDiff(d);
+    AB.Audio.lock();
+    showSelect();
+  }
+
+  function resetStart(){
+    if (S.readyTimer){
+      clearTimeout(S.readyTimer);
+      S.readyTimer = null;
+    }
+    S.startPending = false;
+  }
+
+  function setMode(m){
+    if (m === S.mode) return;
+    resetStart();
+    AB.Audio.ui();
+    if (m === 'ai' && S.mode === 'local') S.humanPick2 = S.pick[1];
+    S.mode = m;
+    if (m === 'ai'){
+      S.pick[1] = aiLegend();
+      S.locked[1] = true;
+      if (S.step === 2){ S.step = 1; S.active = 0; }
+      S.locked[0] = false;
+    } else {
+      S.pick[1] = S.humanPick2;
+      S.locked[1] = false;
+      S.step = 1;
+      S.locked[0] = false;
+      S.active = 0;
+    }
+    refreshHint();
+    refreshSelect();
+  }
+
+  function setDiff(d){
+    if (d === S.diff) return;
+    resetStart();
+    S.diff = d;
+    if (S.mode === 'ai'){
+      S.pick[1] = aiLegend();
+      S.locked[1] = true;
+    }
+  }
+
+  function setArena(id){
+    if (!id || id === S.arena) return;
+    AB.Audio.tick();
+    S.arena = id;
+    refreshCourt();
+  }
+
+
+  /* ------------------------------------------------------------
      select state
      ------------------------------------------------------------ */
   function selKeys(side){
@@ -196,6 +316,13 @@
     S.step = 2;
     S.active = 1;
     AB.Audio.lock();
+    if (S.mode === 'ai'){
+      /* the CPU’s card is already picked and locked, so the match is set */
+      S.pick[1] = aiLegend();
+      S.locked[1] = true;
+      S.step = 3;
+      S.active = 0;
+    }
     refreshSelect();
   }
 
@@ -210,7 +337,7 @@
   function unlockP1(){
     if (S.startPending) return;
     S.locked[0] = false;
-    S.locked[1] = false;
+    S.locked[1] = S.mode === 'ai';
     S.step = 1;
     S.active = 0;
     AB.Audio.uiBack();
@@ -221,11 +348,17 @@
     if (!S.built) return;
 
     // Update Turn Indicator Banner
+    const cpu = S.mode === 'ai';
     const tText = $('turn-text');
     if (tText){
-      if (S.step === 1) tText.textContent = 'STEP 1: PLAYER 1 — PREVIEW & CONFIRM (F)';
+      if (S.step === 1) tText.textContent = cpu
+        ? 'PICK YOUR LEGEND — CPU ' + DIFF_LABEL[S.diff] + ' IS READY'
+        : 'STEP 1: PLAYER 1 — PREVIEW & CONFIRM (F)';
       else if (S.step === 2) tText.textContent = 'STEP 2: PLAYER 2 — PREVIEW & CONFIRM (L)';
-      else tText.textContent = 'MATCH READY! GET READY TO BALL…';
+      else tText.textContent = cpu
+        ? 'MATCH READY — CPU ' + DIFF_LABEL[S.diff] + ' · ' + (AB.Stadiums 
+            ? AB.Stadiums.byId(S.arena).name : '')
+        : 'MATCH READY! GET READY TO BALL…';
     }
 
     // Update Buttons
@@ -244,7 +377,12 @@
 
     const btn2 = $('confirm-p2');
     if (btn2){
-      if (S.step === 1){
+      if (cpu){
+        btn2.disabled = true;
+        btn2.classList.add('locked');
+        btn2.innerHTML = '<span>CPU READY · ' + DIFF_LABEL[S.diff] + '</span> <small>' +
+          ROSTER[S.pick[1]].short + '</small>';
+      } else if (S.step === 1){
         btn2.disabled = true;
         btn2.classList.remove('locked');
         btn2.innerHTML = 'WAITING FOR PLAYER 1…';
@@ -292,15 +430,22 @@
       sig.textContent = d.sig;
 
       card.classList.toggle('locked', S.locked[side]);
-      card.classList.toggle('turn-active', (side === 0 && S.step === 1) || (side === 1 && S.step === 2));
+      card.classList.toggle('turn-active', (side === 0 && S.step === 1) || (side === 1 && !cpu && S.step === 2));
 
-      $('lock-p' + n).textContent = S.locked[side]
-        ? 'LOCKED IN ✓'
-        : (side === 0 ? 'P1 SELECTING' : (S.step === 1 ? 'WAITING' : 'P2 SELECTING'));
+      const isCPU = cpu && side === 1;
+      const tag = card.querySelector('.fc-tag');
+      if (tag) tag.textContent = isCPU ? 'CPU OPPONENT' : (side === 0 ? 'PLAYER 1' : 'PLAYER 2');
+
+      $('lock-p' + n).textContent = isCPU
+        ? 'AUTO · ' + DIFF_LABEL[S.diff]
+        : (S.locked[side]
+            ? 'LOCKED IN ✓'
+            : (side === 0 ? 'P1 SELECTING' : (S.step === 1 ? 'WAITING' : 'P2 SELECTING')));
 
       const pill = $('pill-p' + n);
       pill.classList.toggle('locked', S.locked[side]);
-      $('pill-p' + n + '-name').textContent = d.short + (S.locked[side] ? ' [LOCKED]' : '');
+      $('pill-p' + n + '-name').textContent = d.short +
+        (isCPU ? ' [CPU]' : (S.locked[side] ? ' [LOCKED]' : ''));
 
       if (S.portraitKeys[side] !== d.id){
         const old = portraitBox.querySelector('.fc-media');
@@ -323,7 +468,9 @@
       const isSelecting = (S.step === 1 && S.pick[0] === i) || (S.step === 2 && S.pick[1] === i);
       card.classList.toggle('active', isSelecting);
       card.querySelector('.b1').classList.toggle('show', S.pick[0] === i);
-      card.querySelector('.b2').classList.toggle('show', S.pick[1] === i);
+      const b2 = card.querySelector('.b2');
+      b2.textContent = cpu ? 'CPU' : 'P2';
+      b2.classList.toggle('show', S.pick[1] === i);
     });
 
     syncStart();
@@ -344,10 +491,8 @@
     S.readyTimer = setTimeout(() => {
       S.readyTimer = null;
       S.startPending = false;
-      const d1 = ROSTER[S.pick[0]], d2 = ROSTER[S.pick[1]];
-      AB.Audio.roar(.65);
-      AB.Engine.startMatch(d1, d2);
-    }, 750);
+      showCourt();
+    }, 520);
   }
 
   function movePick(side, dx, dy){
@@ -396,14 +541,36 @@
     $('overlay').classList.add('is-hidden');
   }
 
+  function hideScreens(){
+    ['screen-home', 'screen-select', 'screen-mode', 'screen-court'].forEach(id => {
+      const el = $(id);
+      if (el) el.classList.add('is-hidden');
+    });
+  }
+
   function showHome(){
     ensureBuilt();
     S.screen = 'home';
     S.hudOn = false;
     closeOverlay();
-    $('screen-select').classList.add('is-hidden');
+    hideScreens();
     $('screen-home').classList.remove('is-hidden');
     $('hud').classList.add('is-hidden');
+  }
+
+  function showMode(){
+    ensureBuilt();
+    resetStart();
+    S.screen = 'mode';
+    S.hudOn = false;
+    closeOverlay();
+    hideScreens();
+    $('screen-mode').classList.remove('is-hidden');
+    $('hud').classList.add('is-hidden');
+    const main = $('mode-main'), lv = $('mode-levels');
+    if (main) main.classList.remove('levels');
+    if (lv) lv.classList.add('is-hidden');
+    AB.Audio.ui();
   }
 
   function showSelect(){
@@ -419,13 +586,119 @@
     S.locked[1] = false;
     S.active = 0;
     S.portraitKeys = ['', ''];
+    if (S.mode === 'ai'){
+      S.pick[1] = aiLegend();
+      S.locked[1] = true;
+    }
+    refreshHint();
     AB.Audio.crowd(.3);
     closeOverlay();
-    $('screen-home').classList.add('is-hidden');
+    hideScreens();
     $('screen-select').classList.remove('is-hidden');
     $('hud').classList.add('is-hidden');
     S.hudOn = false;
     refreshSelect();
+  }
+
+  /* ------------------------------------------------------------
+     court select — real in-game previews of each floor
+     ------------------------------------------------------------ */
+  function buildCourtCards(){
+    if (S.courtCards) return;
+    const grid = $('court-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    S.courtCards = [];
+    const list = (AB.Stadiums && AB.Stadiums.LIST) || [];
+    list.forEach(st => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'court-card';
+      card.dataset.arena = st.id;
+      card.title = st.name + ' — ' + st.tag;
+
+      const shot = document.createElement('span');
+      shot.className = 'cc-shot';
+      const cv = AB.Stadiums.preview(st.id, 640, 360);
+      cv.className = 'cc-canvas';
+      shot.appendChild(cv);
+
+      const swatch = document.createElement('span');
+      swatch.className = 'cc-swatch';
+      swatch.innerHTML = '<i></i><i></i><i></i>';
+      const dots = swatch.children;
+      dots[0].style.background = st.swatch[0];
+      dots[1].style.background = st.swatch[1];
+      dots[2].style.background = st.swatch[2];
+      shot.appendChild(swatch);
+
+      const info = document.createElement('span');
+      info.className = 'cc-info';
+      info.innerHTML = '<b>' + st.name + '</b><em>' + st.tag + '</em>';
+
+      const tick = document.createElement('span');
+      tick.className = 'cc-tick';
+      tick.textContent = '✓';
+
+      card.appendChild(shot);
+      card.appendChild(info);
+      card.appendChild(tick);
+      grid.appendChild(card);
+      S.courtCards.push(card);
+    });
+  }
+
+  function refreshCourt(){
+    if (!AB.Stadiums) return;
+    const list = AB.Stadiums.LIST;
+    if (S.courtCards){
+      S.courtCards.forEach(c => c.classList.toggle('is-on', c.dataset.arena === S.arena));
+    }
+    const st = AB.Stadiums.byId(S.arena);
+    setText($('court-name'), st.name);
+    setText($('court-tag'), st.tag);
+    setText($('court-kicker'), S.mode === 'ai' ? '1 VS CPU · ' + DIFF_LABEL[S.diff] : '1 V 1 LOCAL');
+    setText($('court-p1'), ROSTER[S.pick[0]].short);
+    setText($('court-p2'), S.mode === 'ai' ? ROSTER[S.pick[1]].short + ' [CPU]' : ROSTER[S.pick[1]].short);
+    void list;
+  }
+
+  function moveCourt(dir){
+    if (!AB.Stadiums) return;
+    const list = AB.Stadiums.LIST;
+    let i = list.findIndex(s => s.id === S.arena);
+    if (i < 0) i = 0;
+    i = (i + dir + list.length) % list.length;
+    setArena(list[i].id);
+  }
+
+  function startMatchNow(){
+    if (S.screen !== 'court') return;
+    const d1 = ROSTER[S.pick[0]], d2 = ROSTER[S.pick[1]];
+    AB.Audio.roar(.65);
+    AB.Engine.startMatch(d1, d2, {
+      arena: S.arena,
+      vsAI: S.mode === 'ai',
+      difficulty: S.diff
+    });
+  }
+
+  function showCourt(){
+    ensureBuilt();
+    if (S.readyTimer){
+      clearTimeout(S.readyTimer);
+      S.readyTimer = null;
+    }
+    S.startPending = false;
+    S.screen = 'court';
+    S.hudOn = false;
+    closeOverlay();
+    hideScreens();
+    $('screen-court').classList.remove('is-hidden');
+    $('hud').classList.add('is-hidden');
+    buildCourtCards();
+    refreshCourt();
+    AB.Audio.ui();
   }
 
   function enterMatch(E){
@@ -437,9 +710,15 @@
     S.startPending = false;
     S.portraitKeys = ['', ''];
     S.lastScore = [-1, -1];
+    S.airEls = [0, 1].map(i => ({
+      box: $('air' + (i + 1)),
+      fill: $('ah' + (i + 1) + '-fill'),
+      pct: $('ah' + (i + 1) + '-pct'),
+      state: $('ah' + (i + 1) + '-state'),
+      time: $('ah' + (i + 1) + '-time')
+    }));
     closeOverlay();
-    $('screen-home').classList.add('is-hidden');
-    $('screen-select').classList.add('is-hidden');
+    hideScreens();
     $('hud').classList.remove('is-hidden');
 
     for (let i = 0; i < 2; i++){
@@ -451,13 +730,26 @@
       $('sb' + n + '-team').textContent = d.abbr;
       $('sb' + n + '-color').style.background = d.colors.jersey;
       $('sb' + n + '-color').style.boxShadow = '0 0 18px ' + d.colors.jersey;
-      $('bh' + n + '-name').textContent = d.name.toUpperCase();
-      $('bh' + n + '-sub').textContent = d.team.toUpperCase() + ' · #' + d.num;
-      const bench = $('bench' + n).querySelector('.bh-portrait canvas');
-      if (bench) paint(bench, d, 'mini');
+      $('ah' + n + '-name').textContent = d.short;
+      const els = S.airEls && S.airEls[i];
+      if (els){
+        els.fill.style.width = '0%';
+        els.pct.textContent = '0%';
+        els.state.textContent = 'CHARGING';
+        els.box.classList.remove('on-fire', 'draining', 'full');
+      }
     }
 
     const strip = $('control-strip');
+    if (!S.stripHTML) S.stripHTML = strip.innerHTML;
+    if (E.vsAI){
+      const st = AB.Stadiums ? AB.Stadiums.byId(E.arenaId) : null;
+      strip.innerHTML = '<span><b>P1</b> A D move · W jump · <em>F</em> shoot / dunk / steal</span>' +
+        '<span class="cs-sep"></span>' +
+        '<span><b>CPU</b> ' + DIFF_LABEL[E.difficulty] + ' · ' + (st ? st.name : '') + '</span>';
+    } else {
+      strip.innerHTML = S.stripHTML;
+    }
     strip.classList.remove('fade');
     clearTimeout(S.stripTimer);
     S.stripTimer = setTimeout(() => strip.classList.add('fade'), 9500);
@@ -524,7 +816,25 @@
       const n = i + 1;
       const side = $('hud').querySelector('.sb-p' + n);
       side.classList.toggle('on-fire', !!p.onFire);
+      updateAir(i, p);
     }
+  }
+
+  /* Air meter bars: smooth width, charge state, burn countdown. */
+  function updateAir(i, p){
+    const els = S.airEls && S.airEls[i];
+    if (!els) return;
+    const v = U.clamp(p.air || 0, 0, 1);
+    const pct = Math.round(v * 100);
+    // Sub-pixel precision keeps the bar from snapping between whole percents.
+    els.fill.style.width = (v * 100).toFixed(2) + '%';
+    if (els.pct.textContent !== pct + '%') els.pct.textContent = pct + '%';
+    els.box.classList.toggle('on-fire', !!p.onFire);
+    els.box.classList.toggle('draining', !!p.onFire);
+    els.box.classList.toggle('full', !p.onFire && v >= 1);
+    const label = p.onFire ? 'ON FIRE' : (v >= 1 ? 'FULL' : (v > .66 ? 'HOT' : (v > .33 ? 'RISING' : 'CHARGING')));
+    if (els.state.textContent !== label) els.state.textContent = label;
+    els.time.textContent = Math.max(0, p.fireT || 0).toFixed(1) + 's';
   }
 
   function tick(){
@@ -619,14 +929,14 @@
   function howItems(){
     return [
       { k: ['A', 'D', '←', '→'], full: false, t: '<b>MOVE.</b> P1 uses A / D, P2 uses Arrow keys. Players pass cleanly through each other with zero body collisions.' },
-      { k: ['W', '↑'], t: '<b>JUMP & JUMP SHOT.</b> Jump with W / ↑. Shooting while airborne is always a <b>+15% accuracy boost</b> and helps you rise over a contest.' },
+      { k: ['W', '↑'], t: '<b>JUMP & JUMP SHOT.</b> Jump with W / ↑. Rising before you release helps you shoot over a contest and over a closing defender.' },
       { k: ['F', 'L'], hot: 0, t: '<b>SHOT ACCURACY.</b> Every shot is a real roll: SHT rating, distance and the defender\'s contest decide it. Every athlete shoots to his own rating — Curry is lethal, Shaq is not a shooter. Balls can swish, rattle in, brick off the glass or rim, or come up an airball.' },
       { k: ['F', 'L'], hot: 0, t: '<b>SLAM DUNK.</b> Drive inside the paint and press action to unleash a high-flying 5-phase rim-rocking jam! DNK rating sets how far out you can take off.' },
       { k: ['F', 'L'], hot: 0, t: '<b>STEAL (ANTI-SPAM).</b> Chip at the ball when you are within reach — no dice roll, it is pure distance plus your DEF rating. High DEF players reach further. A whiff locks your keyboard for <b>0.8s</b> while you recover.' },
       { k: ['F', 'L'], hot: 0, t: '<b>BLOCK.</b> Jump high as the shooter rises and press action near the release point to swat the ball away.' },
       { k: ['3', '2'], full: true, t: '<b>SCORING & BUZZER BEATERS.</b> 3 for deep treys, 2 inside. A shot released before the horn still counts if it drops — and it erupts into a <b>BUZZER BEATER</b> celebration!' },
       { k: ['SPD', 'SHT', 'DEF'], full: true, t: '<b>STATS MATTER.</b> SPD makes you faster, SHT sets your shot percentage, DEF lengthens your steal reach, DNK adds dunk range and PWR raises your jump. Same controls, different athletes.' },
-      { k: ['🔥'], full: true, t: '<b>ON FIRE.</b> Three straight buckets and your legend catches fire: elevated stats, burning aura, and electric crowd hype.' }
+      { k: ['🔥'], full: true, t: '<b>AIR METER.</b> Scoring, getting scored on and clean steals all charge the air bar at the bottom of the screen — conceding charges it fastest. Fill it and your legend catches fire: a speed boost, an unmissable shot, and a burning aura that lasts <b>15 seconds</b> of game clock. The bar burns down while it runs; dead balls, breaks and pauses freeze it.' }
     ].map(it => `
       <div class="how-item${it.full ? ' full' : ''}">
         <div class="k">${it.k.map((x, i) => `<b class="${it.hot === i ? 'hot' : ''}">${x}</b>`).join('')}</div>
@@ -654,7 +964,9 @@
     S.screen = 'roster';
     const rows = ROSTER.map((d, i) => `
       <div class="how-item roster-row">
-        <div class="rr-port"><canvas width="150" height="176" data-p="${i}"></canvas></div>
+        <div class="rr-port${d.card ? ' has-art' : ''}">${d.card
+          ? `<img src="${d.card}" alt="${d.name}">`
+          : `<canvas width="150" height="176" data-p="${i}"></canvas>`}</div>
         <p><b>${d.name.toUpperCase()}</b><br><span>${d.abbr} · OVR ${d.ovr}</span></p>
         <div class="rr-ovr">${d.ovr}</div>
       </div>`).join('');
@@ -808,11 +1120,47 @@
     AB.Audio.unlock();
     if (S.screen === 'select'){
       onSelectKey(e);
+    } else if (S.screen === 'mode'){
+      if (e.code === 'Escape'){
+        if (levelsOpen()) closeLevels();
+        else { AB.Audio.uiBack(); showHome(); }
+      } else if (levelsOpen()){
+        if (/^(Key[123]|Digit[123]|Numpad[123])$/.test(e.code)){
+          const n = +e.code.replace(/\D/g, '');
+          pickLevel(['easy', 'medium', 'hard'][n - 1] || 'medium');
+        } else if (e.code === 'Enter' || e.code === 'NumpadEnter'){
+          e.preventDefault();
+          pickLevel(S.diff);
+        }
+      } else if (e.code === 'KeyA' || e.code === 'ArrowLeft'){
+        chooseMode('local');
+      } else if (e.code === 'KeyD' || e.code === 'ArrowRight'){
+        chooseMode('ai');
+      } else if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space'){
+        e.preventDefault();
+        chooseMode('local');
+      }
+    } else if (S.screen === 'court'){
+      if (e.code === 'Escape'){
+        AB.Audio.uiBack();
+        showSelect();
+      } else if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space'){
+        e.preventDefault();
+        startMatchNow();
+      } else if (e.code === 'ArrowLeft' || e.code === 'KeyA'){
+        moveCourt(-1);
+      } else if (e.code === 'ArrowRight' || e.code === 'KeyD'){
+        moveCourt(1);
+      } else if (e.code === 'ArrowUp' || e.code === 'KeyW'){
+        moveCourt(-4);
+      } else if (e.code === 'ArrowDown' || e.code === 'KeyS'){
+        moveCourt(4);
+      }
     } else if (S.screen === 'home'){
       if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space'){
         e.preventDefault();
         AB.Audio.ui();
-        showSelect();
+        showMode();
       } else if (e.code === 'KeyH'){
         showHow('home');
       } else if (e.code === 'KeyR'){
@@ -834,7 +1182,7 @@
   function init(){
     ensureBuilt();
 
-    $('btn-play').addEventListener('click', showSelect);
+    $('btn-play').addEventListener('click', showMode);
     $('confirm-p1').addEventListener('click', () => {
       AB.Audio.unlock();
       if (S.step === 1) confirmP1();
@@ -844,9 +1192,36 @@
       AB.Audio.unlock();
       if (S.step === 2) confirmP2();
     });
+    $('mode-local').addEventListener('click', () => { AB.Audio.unlock(); chooseMode('local'); });
+    $('mode-ai').addEventListener('click', () => { AB.Audio.unlock(); chooseMode('ai'); });
+    $('mode-back').addEventListener('click', () => { AB.Audio.uiBack(); showHome(); });
+    const levelsBack = $('mode-levels-back');
+    if (levelsBack) levelsBack.addEventListener('click', closeLevels);
+    const diffSeg = $('mode-diff-seg');
+    if (diffSeg){
+      diffSeg.addEventListener('click', e => {
+        const b = e.target.closest('[data-diff]');
+        if (!b) return;
+        AB.Audio.unlock();
+        pickLevel(b.dataset.diff);
+      });
+    }
+
+    const courtGrid = $('court-grid');
+    if (courtGrid){
+      courtGrid.addEventListener('click', e => {
+        const b = e.target.closest('[data-arena]');
+        if (!b) return;
+        AB.Audio.unlock();
+        setArena(b.dataset.arena);
+      });
+    }
+    $('court-back').addEventListener('click', () => { AB.Audio.uiBack(); showSelect(); });
+    $('court-go').addEventListener('click', () => { AB.Audio.unlock(); startMatchNow(); });
+
     $('btn-how').addEventListener('click', () => showHow('home'));
     $('btn-roster').addEventListener('click', showRoster);
-    $('sel-back').addEventListener('click', () => { AB.Audio.uiBack(); showHome(); });
+    $('sel-back').addEventListener('click', () => { AB.Audio.uiBack(); showMode(); });
     $('home-sound').addEventListener('click', toggleSound);
     $('btn-sound').addEventListener('click', toggleSound);
     $('home-full').addEventListener('click', toggleFullscreen);
@@ -875,7 +1250,9 @@
     init,
     tick,
     showHome,
+    showMode,
     showSelect,
+    showCourt,
     enterMatch,
     leaveMatch,
     showPause,
@@ -884,6 +1261,15 @@
     showRoster,
     hideOverlay,
     updateHUD,
+    matchSetup(){
+      return { arena: S.arena, vsAI: S.mode === 'ai', difficulty: S.diff };
+    },
+    setSetup(opts){
+      if (!opts) return;
+      if (opts.mode) S.mode = opts.mode;
+      if (opts.diff) S.diff = opts.diff;
+      if (opts.arena) S.arena = opts.arena;
+    },
     setPicks(ids){
       ensureBuilt();
       ids.forEach((id, side) => {

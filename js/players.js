@@ -391,16 +391,31 @@
     if (st === 'run'){
       const ph = p.runPhase;
       const s1 = Math.sin(ph), c1 = Math.cos(ph);
-      P.lean = .15 + spd * .09;
-      P.crouch = .026 + Math.abs(s1) * .010;
-      const stride = .095 + spd * .085;
-      const lift = .05 + spd * .085;
-      /* near leg drives forward with the swing, far leg mirrors it */
-      P.ff = [c1 * stride + .015, -.03 - Math.max(0, s1) * lift];
-      P.bf = [-c1 * stride - .015, -.03 - Math.max(0, -s1) * lift];
-      P.fh = [-.03 - c1 * (.15 + spd * .10), -.58 + Math.abs(s1) * .03];
-      P.bh = [-.03 + c1 * (.15 + spd * .10), -.58 - Math.abs(s1) * .03];
-      P.headTilt = .05;
+      /* ---- forward gait ------------------------------------------------
+         cos(ph) is the foot's fore/aft position. In a real stride the foot
+         is planted while it travels BACKWARD under the body (stance) and it
+         only lifts while it swings FORWARD (swing). So the near leg must
+         lift on -sin(ph) — lifting on +sin(ph) is what made the old cycle
+         look like it was running backward with the feet dragging. */
+      const stride = .085 + spd * .080;
+      const lift = .048 + spd * .070;
+      const liftF = Math.max(0, -s1);
+      const liftB = Math.max(0, s1);
+      const bob = Math.cos(ph * 2);
+      P.lean = .16 + spd * .10;
+      /* The hips have to sit low enough that the leg is never at full
+         stretch: thigh + shin is .46H, and at the old pelvis height the
+         hip-to-ankle span was already .45H, so every stride target was out
+         of reach and the IK clamped — that clamp is what read as skating.
+         Dropping the hips ~.07H buys the knee room to actually fold. */
+      P.crouch = .066 + spd * .022 - bob * .010;
+      P.ff = [c1 * stride + .020, -.030 - lift * liftF];
+      P.bf = [-c1 * stride - .020, -.030 - lift * liftB];
+      /* arms counter-swing the legs, elbows tucked like a real runner */
+      const armSwing = .150 + spd * .110;
+      P.fh = [-.02 - c1 * armSwing, -.585 + Math.abs(c1) * .028 - liftF * .045];
+      P.bh = [-.02 + c1 * armSwing, -.585 + Math.abs(c1) * .028 - liftB * .045];
+      P.headTilt = .05 + bob * .004;
     } else if (st === 'jump'){
       /* jumping WITH the ball: ball raised in the shooting hand */
       P.crouch = .0;
@@ -483,33 +498,45 @@
         P.headTilt = .04;
       }
     } else if (st === 'steal'){
-      /* Snatch / chip attempt: coil, jab the lead hand at the ball, recover.
-         There is no dazed "stun" pose — a whiff only locks the keyboard. */
+      /* Basketball strip. Drop the hips, shoot the lead hand out LOW at the
+         ball, close the fingers on it and rake it back into the chest, then
+         rise into a guarding stance. Four blended beats, no arm windmill. */
       const t = p.stateT || 0;
-      const wind = U.clamp(t / .08, 0, 1);
-      const jab = U.clamp((t - .08) / .09, 0, 1);
-      const rec = U.clamp((t - .30) / .40, 0, 1);
-      const ext = U.easeOutCubic(jab) * (1 - U.easeOutCubic(rec));
+      const dip = U.easeOutCubic(U.clamp(t / .10, 0, 1));
+      const reach = U.easeOutCubic(U.clamp((t - .05) / .11, 0, 1));
+      const grab = U.easeInOutCubic(U.clamp((t - .18) / .12, 0, 1));
+      const rec = U.easeOutCubic(U.clamp((t - .30) / .34, 0, 1));
+      const out = reach * (1 - grab) * (1 - rec);   // hand extended at the ball
+      const pull = grab * (1 - rec);               // ball being raked in
 
-      P.lean = .14 + .24 * U.easeOutCubic(jab) - .16 * rec;
-      P.crouch = .05 + .05 * wind;
-      P.ff = [.22, -.03];
-      P.bf = [-.24, -.03];
-      // wind-up pulls the lead hand in, then the jab shoots it at the ball
-      P.fh = [U.lerp(-.02, .52, ext), U.lerp(-.52, -.40, ext) - .10 * wind * (1 - ext)];
-      P.bh = [-.12 - .06 * ext, -.50 + .05 * rec];
-      P.headTilt = -.06 + .14 * rec;
-      P.mouth = .2;
+      P.crouch = .042 + .052 * dip - .028 * rec;
+      P.lean = .10 * dip + .20 * out - .07 * rec;
+      // split stance: lead foot lunges toward the handler, back foot braces
+      P.ff = [.13 + .20 * out, -.03];
+      P.bf = [-.17 - .12 * out, -.03];
+      // lead hand lunges low, snaps closed, rakes back to the chest
+      P.fh = [.17 + .34 * out - .15 * pull, -.49 - .04 * out + .13 * pull];
+      P.bh = [-.09 - .05 * out, -.50 + .04 * out];
+      P.headTilt = -.05 + .13 * pull + .05 * rec;
+      P.mouth = .28;
     } else if (st === 'block'){
-      /* defensive contest: both hands high, legs scissored */
-      const k = U.clamp((p.stateT || 0) / .14, 0, 1);
-      P.lean = -.05;
-      P.crouch = 0;
-      P.ff = [.16, -.03 - .30 * k];
-      P.bf = [-.20, -.03 - .16 * k];
-      P.fh = [.27, -.60 - .36 * k];
-      P.bh = [-.23, -.58 - .34 * k];
-      P.headTilt = -.10;
+      /* Contest. Explode up, spear the lead arm straight overhead with an
+         open hand, brace the trail arm across the chest, drive the lead knee
+         up and let the trail leg hang — the classic block silhouette. */
+      const t = p.stateT || 0;
+      const rise = U.easeOutCubic(U.clamp(t / .16, 0, 1));
+      const swat = U.easeInOutCubic(U.clamp((t - .16) / .22, 0, 1));
+      const fall = U.clamp((t - .48) / .28, 0, 1);
+      const air = rise * (1 - fall * .55);
+
+      P.lean = -.15 * air + .10 * fall;
+      P.crouch = .02 * (1 - air);
+      P.ff = [.16 + .10 * air, -.03 - .30 * air];       // lead knee driven up
+      P.bf = [-.15 - .05 * air, -.03 - .07 * air];      // trail leg hangs
+      P.fh = [.17, -.60 - .54 * air + .10 * swat];      // spearing hand
+      P.bh = [-.20, -.57 - .16 * air];                  // bracing hand
+      P.headTilt = -.22 * air + .06 * fall;
+      P.mouth = .5;
     } else if (st === 'stumble'){
       // Dazed stagger: slumped forward, arms hanging/braced, head low.
       // A slow groggy sway that eases in and out — no flailing dance.

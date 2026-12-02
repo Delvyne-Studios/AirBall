@@ -6,7 +6,8 @@
 <meta name="theme-color" content="#05070c">
 <title>AIRBALL — 2 Player Basketball</title>
 <meta name="description" content="AIRBALL — a fast, physical 1v1 arcade basketball game. Pick a legend, break ankles, throw it down.">
-<link rel="stylesheet" href="css/main.css?v=20261202_cards">
+<link rel="stylesheet" href="css/main.css?v=20261202_courts5">
+<link rel="stylesheet" href="css/theme.css?v=20261202_courts5">
 </head>
 <body>
 
@@ -103,22 +104,40 @@
         </div>
       </div>
 
-      <div class="bench-hud p1" id="bench1">
-        <div class="bh-portrait"><canvas width="150" height="176"></canvas><span class="bh-tag">P1</span></div>
-        <div class="bh-body">
-          <div class="bh-name" id="bh1-name">STEPHEN CURRY</div>
-          <div class="bh-sub" id="bh1-sub">GOLDEN STATE · #30</div>
-          <div class="bh-keys"><b>A</b><b>D</b><span>MOVE</span><b>W</b><span>JUMP</span><b class="key-main">F</b><span>ACTION</span></div>
+      <div class="air-hud p1" id="air1">
+        <div class="ah-head">
+          <span class="ah-tag">P1</span>
+          <span class="ah-name" id="ah1-name">CURRY</span>
+          <span class="ah-state" id="ah1-state">CHARGING</span>
+        </div>
+        <div class="ah-track">
+          <div class="ah-fill" id="ah1-fill"></div>
+          <div class="ah-ticks"></div>
+          <div class="ah-gloss"></div>
+        </div>
+        <div class="ah-foot">
+          <span class="ah-lbl">AIR METER</span>
+          <span class="ah-fire"><svg><use href="#i-flame"/></svg><b id="ah1-time">15.0s</b></span>
+          <b class="ah-pct" id="ah1-pct">0%</b>
         </div>
       </div>
 
-      <div class="bench-hud p2" id="bench2">
-        <div class="bh-body">
-          <div class="bh-name" id="bh2-name">MICHAEL JORDAN</div>
-          <div class="bh-sub" id="bh2-sub">CHICAGO · #23</div>
-          <div class="bh-keys"><span>MOVE</span><b>←</b><b>→</b><span>JUMP</span><b>↑</b><b class="key-main">L</b><span>ACTION</span></div>
+      <div class="air-hud p2" id="air2">
+        <div class="ah-head">
+          <span class="ah-state" id="ah2-state">CHARGING</span>
+          <span class="ah-name ah-name-r" id="ah2-name">JORDAN</span>
+          <span class="ah-tag">P2</span>
         </div>
-        <div class="bh-portrait"><canvas width="150" height="176"></canvas><span class="bh-tag">P2</span></div>
+        <div class="ah-track">
+          <div class="ah-fill" id="ah2-fill"></div>
+          <div class="ah-ticks"></div>
+          <div class="ah-gloss"></div>
+        </div>
+        <div class="ah-foot">
+          <b class="ah-pct" id="ah2-pct">0%</b>
+          <span class="ah-fire"><svg><use href="#i-flame"/></svg><b id="ah2-time">15.0s</b></span>
+          <span class="ah-lbl">AIR METER</span>
+        </div>
       </div>
 
       <div class="hud-topright">
@@ -127,9 +146,9 @@
       </div>
 
       <div class="control-strip" id="control-strip">
-        <span><b>P1</b> A D move · W jump · <em>F</em> shoot / dunk / steal (jump shots +15%)</span>
+        <span><b>P1</b> A D move · W jump · <em>F</em> shoot / dunk / steal</span>
         <span class="cs-sep"></span>
-        <span><b>P2</b> ← → move · ↑ jump · <em>L</em> shoot / dunk / steal (jump shots +15%)</span>
+        <span><b>P2</b> ← → move · ↑ jump · <em>L</em> shoot / dunk / steal</span>
       </div>
     </div>
 
@@ -154,7 +173,7 @@
             <span class="btn-shine"></span>
             <svg class="btn-ico"><use href="#i-play"/></svg>
             <span class="btn-label">PLAY NOW</span>
-            <span class="btn-sub">LOCAL 1V1</span>
+            <span class="btn-sub">1V1 OR VS CPU</span>
           </button>
           <div class="menu-row">
             <button class="btn btn-ghost" id="btn-how">
@@ -216,9 +235,9 @@
             <span class="turn-text" id="turn-text">STEP 1: PLAYER 1 — SELECT & CONFIRM</span>
           </div>
           <div class="roster-grid" id="roster-grid"></div>
-          <div class="roster-hint">
+          <div class="roster-hint" id="roster-hint">
             <span><b class="p1c">P1</b> BROWSE CARDS · PRESS <em>F</em> OR CONFIRM</span>
-            <span><b class="p2c">P2</b> BROWSE CARDS · PRESS <em>L</em> OR CONFIRM</span>
+            <span id="hint-p2"><b class="p2c">P2</b> BROWSE CARDS · PRESS <em>L</em> OR CONFIRM</span>
           </div>
         </div>
 
@@ -238,6 +257,106 @@
       </div>
     </section>
 
+    <!-- ===================== MODE SELECT ===================== -->
+    <section id="screen-mode" class="screen mode is-hidden">
+      <div class="select-shade"></div>
+      <div class="select-head">
+        <button class="back-btn" id="mode-back"><svg><use href="#i-arrow"/></svg> BACK</button>
+        <div class="select-title">
+          <span class="eyebrow-mini">SET UP THE MATCH</span>
+          <h2>CHOOSE YOUR <b>MODE</b></h2>
+        </div>
+        <div class="select-status">
+          <div class="sel-pill p1"><span>STEP 1</span><b>MODE</b></div>
+          <div class="vs-mini">→</div>
+          <div class="sel-pill p2"><span>STEP 2</span><b>LEGENDS</b></div>
+          <div class="vs-mini">→</div>
+          <div class="sel-pill p2"><span>STEP 3</span><b>COURT</b></div>
+        </div>
+      </div>
+
+      <div class="mode-main" id="mode-main">
+        <div class="mode-cards" id="mode-cards">
+          <button class="mode-card" id="mode-local" data-mode="local">
+            <span class="mc-glow"></span>
+            <span class="mc-kicker">TWO PLAYERS · ONE SCREEN</span>
+            <span class="mc-title">1 V 1 <b>LOCAL</b></span>
+            <span class="mc-desc">Both legends on the same keyboard. Pick your matchup and settle it.</span>
+            <span class="mc-keys"><em>P1</em> A D W F <i></i> <em>P2</em> ← → ↑ L</span>
+            <span class="mc-go">SELECT LEGENDS →</span>
+          </button>
+
+          <button class="mode-card" id="mode-ai" data-mode="ai">
+            <span class="mc-glow"></span>
+            <span class="mc-kicker">SOLO · THREE LEVELS</span>
+            <span class="mc-title">1 VS <b>CPU</b></span>
+            <span class="mc-desc">Take on the AI. Real shot selection, hands-up defense, no mercy on Hard.</span>
+            <span class="mc-keys"><em>P1</em> A D W F <i></i> <em>CPU</em> READS THE PLAY</span>
+            <span class="mc-go">PICK A LEVEL →</span>
+          </button>
+        </div>
+
+        <div class="mode-levels is-hidden" id="mode-levels">
+          <div class="ml-head">
+            <span class="mc-kicker">1 VS CPU · STEP 2 OF 3</span>
+            <h3>HOW TOUGH IS THE <b>CPU?</b></h3>
+            <p>Pick a level and the legend screen opens right away.</p>
+          </div>
+          <div class="ml-cards" id="mode-diff-seg">
+            <button type="button" class="level-card" data-diff="easy">
+              <span class="lc-top"><em>01</em><b>EASY</b></span>
+              <span class="lc-desc">Still a real opponent — hits open shots, chases loose balls, no cheap steals.</span>
+              <span class="lc-go">PLAY EASY →</span>
+            </button>
+            <button type="button" class="level-card" data-diff="medium">
+              <span class="lc-top"><em>02</em><b>MEDIUM</b></span>
+              <span class="lc-desc">Smart help defense, pull-up jumpers, punishes lazy dribbles and open lanes.</span>
+              <span class="lc-go">PLAY MEDIUM →</span>
+            </button>
+            <button type="button" class="level-card" data-diff="hard">
+              <span class="lc-top"><em>03</em><b>HARD</b></span>
+              <span class="lc-desc">Lockdown. Crowds you at the rim, jumps the release, takes the ball away.</span>
+              <span class="lc-go">PLAY HARD →</span>
+            </button>
+          </div>
+          <span class="ml-hint"><button type="button" class="ml-back" id="mode-levels-back">← CHANGE MODE</button></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== COURT SELECT ===================== -->
+    <section id="screen-court" class="screen court is-hidden">
+      <div class="select-shade"></div>
+      <div class="select-head">
+        <button class="back-btn" id="court-back"><svg><use href="#i-arrow"/></svg> BACK</button>
+        <div class="select-title">
+          <span class="eyebrow-mini">STEP 3 · LAST LOOK</span>
+          <h2>PICK YOUR <b>COURT</b></h2>
+        </div>
+        <div class="select-status">
+          <div class="sel-pill p1"><span>P1</span><b id="court-p1">JORDAN</b></div>
+          <div class="vs-mini">VS</div>
+          <div class="sel-pill p2"><span>P2</span><b id="court-p2">LEBRON</b></div>
+        </div>
+      </div>
+
+      <div class="court-grid" id="court-grid"></div>
+
+      <div class="court-foot">
+        <div class="court-pick">
+          <span class="cp-kicker" id="court-kicker">1 V 1 LOCAL</span>
+          <b id="court-name">MAPLE CLASSIC</b>
+          <span id="court-tag">THE ORIGINAL HARDWOOD</span>
+        </div>
+        <button class="btn btn-primary court-go" id="court-go">
+          <span class="btn-shine"></span>
+          <svg class="btn-ico"><use href="#i-play"/></svg>
+          <span class="btn-label">TIP OFF</span>
+          <span class="btn-sub">ENTER TO START</span>
+        </button>
+      </div>
+    </section>
+
     <!-- ===================== OVERLAYS ===================== -->
     <div id="overlay" class="overlay is-hidden">
       <div class="modal" id="modal"></div>
@@ -254,15 +373,16 @@
   </div>
 </div>
 
-<script src="js/utils.js?v=20261130_v4"></script>
-<script src="js/data.js?v=20261202_cards"></script>
-<script src="js/audio.js?v=20261130_v4"></script>
-<script src="js/art.js?v=20261130_v4"></script>
-<script src="js/face.js?v=20261130_v4"></script>
-<script src="js/players.js?v=20261130_v4"></script>
-<script src="js/engine.js?v=20261202_cards"></script>
-<script src="js/render.js?v=20261130_v4"></script>
-<script src="js/ui.js?v=20261202_cards"></script>
-<script src="js/main.js?v=20261130_v4"></script>
+<script src="js/utils.js?v=20261202_courts5"></script>
+<script src="js/data.js?v=20261202_courts5"></script>
+<script src="js/audio.js?v=20261202_courts5"></script>
+<script src="js/stadiums.js?v=20261202_courts5"></script>
+<script src="js/art.js?v=20261202_courts5"></script>
+<script src="js/face.js?v=20261202_courts5"></script>
+<script src="js/players.js?v=20261202_courts5"></script>
+<script src="js/engine.js?v=20261202_courts5"></script>
+<script src="js/render.js?v=20261202_courts5"></script>
+<script src="js/ui.js?v=20261202_courts5"></script>
+<script src="js/main.js?v=20261202_courts5"></script>
 </body>
 </html>

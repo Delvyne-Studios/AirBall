@@ -14,7 +14,7 @@
     theme: null,
 
     defaultTheme(){
-      const a = AB.byId('curry'), b = AB.byId('jordan');
+      const a = AB.byId('jordan'), b = AB.byId('lebron');
       return {
         a: { primary:a.colors.primary, secondary:a.colors.secondary, jersey:a.colors.jersey, trim:a.colors.trim },
         b: { primary:b.colors.primary, secondary:b.colors.secondary, jersey:b.colors.jersey, trim:b.colors.trim },
@@ -25,29 +25,50 @@
     init(theme){
       if (!theme) theme = this.defaultTheme();
       this.theme = theme;
-      this.buildArena(theme);
-      this.buildCourt(theme);
+      const id = theme.stadium || 'maple';
+      if (AB.Stadiums){
+        const built = AB.Stadiums.build(id, theme);
+        this.arena = built.arena;
+        this.court = built.court;
+        this.seats = built.seats || [];
+        this.st = built.meta;
+      } else {
+        this.st = null;
+        this.buildArena(theme);
+        this.buildCourt(theme);
+      }
     },
 
     /* ============================================================
        ARENA
        ============================================================ */
-    buildArena(theme){
+    buildArena(theme, pal){
       const cv = U.mkCanvas(W, H);
       const g = cv.getContext('2d');
       const rand = U.rng(9137);
       this.seats = [];
+      /* Palettes only restyle the room; the geometry stays the same so
+         every arena is still a real, believable basketball building. */
+      const P = Object.assign({
+        room: ['#04060b', '#070b13', '#0a1019', '#05080e'],
+        truss: '120,145,180',
+        lamp: '#9fc7ff',
+        wall: ['#070b12', '#0a0f18', '#05080d'],
+        ghost: '#dfe9ff',
+        hazeIn: 'rgba(70,110,190,.055)',
+        hazeMid: 'rgba(40,70,130,.03)'
+      }, pal || {});
 
       /* ---- base ceiling / room ---- */
       let grd = g.createLinearGradient(0, 0, 0, H);
-      grd.addColorStop(0, '#04060b');
-      grd.addColorStop(.26, '#070b13');
-      grd.addColorStop(.62, '#0a1019');
-      grd.addColorStop(1, '#05080e');
+      grd.addColorStop(0, P.room[0]);
+      grd.addColorStop(.26, P.room[1]);
+      grd.addColorStop(.62, P.room[2]);
+      grd.addColorStop(1, P.room[3]);
       g.fillStyle = grd; g.fillRect(0, 0, W, H);
 
       /* ---- roof trusses ---- */
-      g.strokeStyle = 'rgba(120,145,180,.07)';
+      g.strokeStyle = 'rgba(' + P.truss + ',.07)';
       g.lineWidth = 2;
       for (let i = 0; i < 3; i++){
         const y = 26 + i * 26;
@@ -56,7 +77,7 @@
         g.stroke();
       }
       g.lineWidth = 1;
-      g.strokeStyle = 'rgba(120,145,180,.045)';
+      g.strokeStyle = 'rgba(' + P.truss + ',.045)';
       for (let x = -40; x < W + 80; x += 92){
         g.beginPath();
         g.moveTo(x, 8); g.lineTo(x + 52, 84);
@@ -66,7 +87,7 @@
       // lamps in the rafters
       for (let i = 0; i < 8; i++){
         const x = 90 + i * 205, y = 62;
-        U.glow(g, x, y, 46, '#9fc7ff', .16);
+        U.glow(g, x, y, 46, P.lamp, .16);
         g.fillStyle = 'rgba(210,230,255,.55)';
         g.fillRect(x - 8, y - 2, 16, 4);
       }
@@ -113,9 +134,9 @@
 
       /* ---- courtside concourse wall ---- */
       grd = g.createLinearGradient(0, 516, 0, 706);
-      grd.addColorStop(0, '#070b12');
-      grd.addColorStop(.55, '#0a0f18');
-      grd.addColorStop(1, '#05080d');
+      grd.addColorStop(0, P.wall[0]);
+      grd.addColorStop(.55, P.wall[1]);
+      grd.addColorStop(1, P.wall[2]);
       g.fillStyle = grd; g.fillRect(0, 516, W, 190);
 
       // huge ghost wordmark on the wall
@@ -123,7 +144,7 @@
       g.globalAlpha = .055;
       g.font = '700 120px "Bahnschrift","Arial Narrow",sans-serif';
       g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillStyle = '#dfe9ff';
+      g.fillStyle = P.ghost;
       g.fillText('AIRBALL', 800, 606);
       g.restore();
 
@@ -158,8 +179,8 @@
 
       // atmosphere haze
       const hz = g.createLinearGradient(0, 240, 0, 620);
-      hz.addColorStop(0, 'rgba(70,110,190,.055)');
-      hz.addColorStop(.5, 'rgba(40,70,130,.03)');
+      hz.addColorStop(0, P.hazeIn);
+      hz.addColorStop(.5, P.hazeMid);
       hz.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = hz; g.fillRect(0, 240, W, 380);
 
@@ -293,54 +314,89 @@
     /* ============================================================
        COURT
        ============================================================ */
-    buildCourt(theme){
+    buildCourt(theme, pal){
       const cv = U.mkCanvas(W, H);
       const g = cv.getContext('2d');
       const rand = U.rng(4412);
       const top = 706, bot = 900;
       const A = theme.a, B = theme.b;
+      /* One geometry, five finishes. The defaults below are the original
+         maple court, so the classic venue comes out exactly as before. */
+      const P = Object.assign({
+        wood: ['#a9703a', '#c88a4c', '#dba15e', '#c2864a'],
+        plankA: '255,225,180', plankB: '70,35,10',
+        grain: '80,42,12', joint: '60,30,8',
+        line: '255,240,215', lane: null, mark: '#fff3dd',
+        sheen: '255,235,200',
+        parquet: false
+      }, pal || {});
+      const line = a => 'rgba(' + P.line + ',' + a + ')';
 
-      // hardwood base
+      // floor base
       let grd = g.createLinearGradient(0, top, 0, bot);
-      grd.addColorStop(0, '#a9703a');
-      grd.addColorStop(.3, '#c88a4c');
-      grd.addColorStop(.72, '#dba15e');
-      grd.addColorStop(1, '#c2864a');
+      grd.addColorStop(0, P.wood[0]);
+      grd.addColorStop(.3, P.wood[1]);
+      grd.addColorStop(.72, P.wood[2]);
+      grd.addColorStop(1, P.wood[3]);
       g.fillStyle = grd;
       g.fillRect(0, top, W, bot - top);
 
-      // planks (horizontal bands with perspective)
-      let y = top;
-      let row = 0;
-      while (y < bot){
-        const hgt = 15 + (y - top) * 0.028;
-        const tone = 0.02 + (row % 4) * 0.012 + rand() * .03;
-        g.fillStyle = row % 2 ? `rgba(255,225,180,${tone})` : `rgba(70,35,10,${tone})`;
-        g.fillRect(0, y, W, hgt);
-        g.fillStyle = 'rgba(60,30,8,.13)';
-        g.fillRect(0, y + hgt - 1, W, 1);
-        // grain
-        for (let i = 0; i < 26; i++){
-          const gx = rand() * W, gw = 30 + rand() * 200;
-          g.fillStyle = `rgba(80,42,12,${.02 + rand() * .035})`;
-          g.fillRect(gx, y + 3 + rand() * (hgt - 5), gw, .8);
+      if (P.parquet){
+        // parquet: staggered tiles with alternating grain direction
+        const tw = 96, th = 48;
+        for (let ty = top, r = 0; ty < bot; ty += th, r++){
+          for (let tx = (r % 2 ? -tw / 2 : 0); tx < W; tx += tw){
+            const light = (r + Math.round(tx / tw)) % 2 === 0;
+            g.fillStyle = light ? `rgba(${P.plankA},.055)` : `rgba(${P.plankB},.055)`;
+            g.fillRect(tx, ty, tw, th);
+            g.strokeStyle = `rgba(${P.joint},.18)`;
+            g.lineWidth = 1;
+            g.strokeRect(tx + .5, ty + .5, tw - 1, th - 1);
+            g.strokeStyle = `rgba(${P.grain},.06)`;
+            g.lineWidth = .8;
+            for (let i = 1; i < 5; i++){
+              const gy = ty + (th / 7) * i;
+              g.beginPath();
+              g.moveTo(tx + 3, gy);
+              g.lineTo(tx + tw - 3, gy);
+              g.stroke();
+            }
+          }
         }
-        y += hgt; row++;
-      }
-      // plank joints
-      for (let x = -40; x < W + 40; x += 84){
-        g.fillStyle = 'rgba(60,30,8,.1)';
-        g.fillRect(x + rand() * 30, top, 1, bot - top);
+      } else {
+        // planks (horizontal bands with perspective)
+        let y = top;
+        let row = 0;
+        while (y < bot){
+          const hgt = 15 + (y - top) * 0.028;
+          const tone = 0.02 + (row % 4) * 0.012 + rand() * .03;
+          g.fillStyle = row % 2 ? `rgba(${P.plankA},${tone})` : `rgba(${P.plankB},${tone})`;
+          g.fillRect(0, y, W, hgt);
+          g.fillStyle = `rgba(${P.joint},.13)`;
+          g.fillRect(0, y + hgt - 1, W, 1);
+          // grain
+          for (let i = 0; i < 14; i++){
+            const gx = rand() * W, gw = 40 + rand() * 220;
+            g.fillStyle = `rgba(${P.grain},${.015 + rand() * .025})`;
+            g.fillRect(gx, y + 3 + rand() * (hgt - 5), gw, .8);
+          }
+          y += hgt; row++;
+        }
+        // plank joints
+        for (let x = -40; x < W + 40; x += 124){
+          g.fillStyle = `rgba(${P.joint},.07)`;
+          g.fillRect(x + rand() * 40, top, 1, bot - top);
+        }
       }
 
-      // lane paint (dunk zone)
-      this.paintLane(g, theme.a, true);
-      this.paintLane(g, theme.b, false);
+      // lane paint
+      this.paintLane(g, theme.a, true, P);
+      this.paintLane(g, theme.b, false, P);
 
       // centre court + logo
       g.save();
       g.globalAlpha = .9;
-      g.strokeStyle = 'rgba(255,240,215,.62)';
+      g.strokeStyle = line(.62);
       g.lineWidth = 3;
       g.beginPath();
       g.ellipse(800, 818, 168, 66, 0, 0, U.TAU);
@@ -354,20 +410,17 @@
 
       // centre wordmark on the floor
       g.save();
-      g.translate(800, 820);
+      g.translate(800, 818);
       g.scale(1, .4);
-      g.globalAlpha = .33;
-      g.fillStyle = '#fff3dd';
-      g.font = '700 58px "Bahnschrift","Arial Narrow",sans-serif';
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText('AIRBALL', 0, -22);
-      g.font = '600 18px "Bahnschrift","Arial Narrow",sans-serif';
       g.globalAlpha = .26;
-      g.fillText('A R E N A', 0, 32);
+      g.fillStyle = P.mark;
+      g.font = '700 52px "Bahnschrift","Arial Narrow",sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('AIRBALL', 0, 0);
       g.restore();
 
       // half court line
-      g.strokeStyle = 'rgba(255,240,215,.42)';
+      g.strokeStyle = line(.42);
       g.lineWidth = 2.5;
       g.beginPath();
       g.moveTo(800, top + 4);
@@ -375,11 +428,11 @@
       g.stroke();
 
       // 3pt arcs
-      this.threeLine(g, C.RIM_L, 1);
-      this.threeLine(g, C.RIM_R, -1);
+      this.threeLine(g, C.RIM_L, 1, P);
+      this.threeLine(g, C.RIM_R, -1, P);
 
       // sidelines
-      g.strokeStyle = 'rgba(255,240,215,.34)';
+      g.strokeStyle = line(.34);
       g.lineWidth = 3;
       g.beginPath(); g.moveTo(0, top + 2.5); g.lineTo(W, top + 2.5); g.stroke();
       g.lineWidth = 4;
@@ -387,8 +440,8 @@
 
       // baseline edge glow
       const bl = g.createLinearGradient(0, top, 0, top + 22);
-      bl.addColorStop(0, 'rgba(255,220,150,.16)');
-      bl.addColorStop(1, 'rgba(255,220,150,0)');
+      bl.addColorStop(0, line(.16));
+      bl.addColorStop(1, line(0));
       g.fillStyle = bl; g.fillRect(0, top, W, 22);
 
       // glossy sheen
@@ -402,11 +455,11 @@
       // long soft reflection bands
       g.save();
       g.globalCompositeOperation = 'screen';
-      for (let i = 0; i < 5; i++){
-        const bx = 120 + i * 330 + rand() * 80;
+      for (let i = 0; i < 3; i++){
+        const bx = 180 + i * 520 + rand() * 90;
         const bg = g.createLinearGradient(bx, top, bx + 120, bot);
-        bg.addColorStop(0, 'rgba(255,235,200,.045)');
-        bg.addColorStop(1, 'rgba(255,235,200,0)');
+        bg.addColorStop(0, `rgba(${P.sheen},.045)`);
+        bg.addColorStop(1, `rgba(${P.sheen},0)`);
         g.fillStyle = bg;
         g.fillRect(bx, top, 130, bot - top);
       }
@@ -418,40 +471,34 @@
       grd.addColorStop(1, 'rgba(10,5,2,.55)');
       g.fillStyle = grd; g.fillRect(0, bot - 70, W, 70);
 
-      // baseline text
-      g.save();
-      g.globalAlpha = .22;
-      g.fillStyle = '#fff1d8';
-      g.font = '700 13px "Bahnschrift","Arial Narrow",sans-serif';
-      g.textAlign = 'center';
-      g.fillText('A I R B A L L   A R E N A', 800, 888);
-      g.restore();
-
       this.court = cv;
     },
 
-    paintLane(g, team, left){
+    paintLane(g, team, left, P){
       const top = 706, bot = 892;
       const rim = left ? C.RIM_L : C.RIM_R;
       const depth = C.DUNK_DIST;
       const x0 = left ? C.BOARD_L_X : C.BOARD_R_X;
       const x1 = left ? x0 + depth + 46 : x0 - depth - 46;
       const skew = left ? -34 : 34;
+      const lane = (P && P.lane) || team.primary;
+      const lineCol = (P && P.line) || '255,240,215';
+      const laneAlpha = (P && P.laneAlpha) || 1;
       g.save();
       const grd = g.createLinearGradient(0, top, 0, bot);
-      grd.addColorStop(0, U.rgba(team.primary, .30));
-      grd.addColorStop(.55, U.rgba(team.primary, .22));
-      grd.addColorStop(1, U.rgba(team.primary, .32));
+      grd.addColorStop(0, U.rgba(lane, .30 * laneAlpha));
+      grd.addColorStop(.55, U.rgba(lane, .22 * laneAlpha));
+      grd.addColorStop(1, U.rgba(lane, .32 * laneAlpha));
       g.fillStyle = grd;
       U.poly(g, [[x0, top], [x1, top], [x1 + skew, bot], [x0 + skew, bot]]);
       g.fill();
-      // paint glow at the outer edge
-      g.strokeStyle = U.rgba(team.secondary, .5);
-      g.lineWidth = 3;
+      // subtle edge on the paint — no extra signage, no zone markers
+      g.strokeStyle = U.rgba(team.secondary, .38);
+      g.lineWidth = 2;
       g.beginPath();
       g.moveTo(x1, top); g.lineTo(x1 + skew, bot);
       g.stroke();
-      g.strokeStyle = 'rgba(255,240,215,.5)';
+      g.strokeStyle = 'rgba(' + lineCol + ',.5)';
       g.lineWidth = 2;
       U.poly(g, [[x0, top], [x1, top], [x1 + skew, bot], [x0 + skew, bot]]);
       g.stroke();
@@ -459,33 +506,24 @@
       g.beginPath();
       g.ellipse(left ? x1 + 8 : x1 - 8, 806, 44, 22, 0, 0, U.TAU);
       g.stroke();
-      // lane text
-      g.save();
-      g.translate((x0 + x1) / 2 + 14, 826);
-      g.scale(1, .44);
-      g.globalAlpha = .34;
-      g.fillStyle = team.secondary;
-      g.font = '700 22px "Bahnschrift","Arial Narrow",sans-serif';
-      g.textAlign = 'center';
-      g.fillText('DUNK ZONE', 0, 0);
-      g.restore();
       g.restore();
     },
 
-    threeLine(g, rim, dir){
+    threeLine(g, rim, dir, P){
       const top = 706, bot = 890;
       const base = rim + dir * C.THREE_DIST;
+      const lineCol = (P && P.line) || '255,240,215';
       g.save();
-      g.strokeStyle = 'rgba(255,240,215,.55)';
+      g.strokeStyle = 'rgba(' + lineCol + ',.55)';
       g.lineWidth = 3;
       g.beginPath();
       g.moveTo(base, top);
       g.bezierCurveTo(base + dir * 10, 760, base + dir * 34, 848, base + dir * 26, bot);
       g.stroke();
       // 3 marker
-      g.globalAlpha = .4;
-      g.fillStyle = '#fff2da';
-      g.font = '700 22px "Bahnschrift","Arial Narrow",sans-serif';
+      g.globalAlpha = .32;
+      g.fillStyle = (P && P.mark) || '#fff2da';
+      g.font = '700 18px "Bahnschrift","Arial Narrow",sans-serif';
       g.textAlign = 'center';
       g.fillText('3', base + dir * 38, 806);
       g.restore();
@@ -496,24 +534,28 @@
        ============================================================ */
     drawBackdrop(ctx, t, theme, opts = {}){
       ctx.drawImage(this.arena, 0, 0);
+      const st = this.st || {};
+      const beamCol = st.beam || '#b4d2ff';
+      const beamBase = st.beamAlpha || .13;
 
       /* spotlight beams */
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const beams = [
-        { x: 150, a: 0.22 + Math.sin(t * .17) * .07, w: 260 },
-        { x: 560, a: 0.16 + Math.sin(t * .13 + 2) * .05, w: 300 },
-        { x: 1040, a: 0.17 + Math.sin(t * .15 + 4) * .06, w: 290 },
-        { x: 1450, a: 0.21 + Math.sin(t * .11 + 1) * .07, w: 260 }
+        { x: 150, w: 260, p: Math.sin(t * .17) * .3 },
+        { x: 560, w: 300, p: Math.sin(t * .13 + 2) * .2 },
+        { x: 1040, w: 290, p: Math.sin(t * .15 + 4) * .25 },
+        { x: 1450, w: 260, p: Math.sin(t * .11 + 1) * .3 }
       ];
       for (const b of beams){
         const topX = b.x, topY = 50;
         const baseX = 800 + (b.x - 800) * .35 + Math.sin(t * .2 + b.x) * 90;
         const spread = b.w;
+        const a = beamBase * (1 + b.p);
         const grd = ctx.createLinearGradient(topX, topY, baseX, 780);
-        grd.addColorStop(0, 'rgba(180,210,255,.16)');
-        grd.addColorStop(.45, 'rgba(150,190,255,.055)');
-        grd.addColorStop(1, 'rgba(120,170,255,0)');
+        grd.addColorStop(0, U.rgba(beamCol, Math.min(.4, a * 1.15)));
+        grd.addColorStop(.45, U.rgba(beamCol, a * .32));
+        grd.addColorStop(1, U.rgba(beamCol, 0));
         ctx.fillStyle = grd;
         ctx.beginPath();
         ctx.moveTo(topX - 5, topY);
@@ -543,16 +585,21 @@
       }
       ctx.restore();
 
+      /* light dust drifting through the beams, tinted per court */
+      if (AB.Stadiums) AB.Stadiums.dynamic(ctx, t, st.id);
+
       /* LED ribbon */
       this.ribbon(ctx, t, 512, 44, theme, opts);
     },
 
     ribbon(ctx, t, y, h, theme, opts){
+      const st = this.st || {};
+      const rb = st.ribbonBg || ['#060a11', '#0c1420', '#04070c'];
       // panel
       const grd = ctx.createLinearGradient(0, y, 0, y + h);
-      grd.addColorStop(0, '#060a11');
-      grd.addColorStop(.5, '#0c1420');
-      grd.addColorStop(1, '#04070c');
+      grd.addColorStop(0, rb[0]);
+      grd.addColorStop(.5, rb[1]);
+      grd.addColorStop(1, rb[2]);
       ctx.fillStyle = grd;
       ctx.fillRect(0, y, W, h);
       ctx.fillStyle = 'rgba(255,255,255,.07)';
@@ -569,7 +616,7 @@
       const offset = (t * speed) % 1400;
       ctx.font = '700 19px "Bahnschrift","Arial Narrow",sans-serif';
       const tw = ctx.measureText(text).width;
-      const col = theme.a.secondary || '#ffc247';
+      const col = st.ribbon || theme.a.secondary || '#ffc247';
       for (let k = -1; k < 4; k++){
         const x = -offset + k * tw;
         ctx.save();
@@ -586,9 +633,9 @@
       // colour bleed
       ctx.globalCompositeOperation = 'lighter';
       const bg = ctx.createLinearGradient(0, y, 0, y + h);
-      bg.addColorStop(0, 'rgba(255,160,40,.05)');
-      bg.addColorStop(.5, 'rgba(255,160,40,.12)');
-      bg.addColorStop(1, 'rgba(255,160,40,0)');
+      bg.addColorStop(0, U.rgba(st.ribbonA || '#ffa028', .05));
+      bg.addColorStop(.5, U.rgba(st.ribbonA || '#ffa028', .12));
+      bg.addColorStop(1, U.rgba(st.ribbonA || '#ffa028', 0));
       ctx.fillStyle = bg;
       ctx.fillRect(0, y, W, h);
       // scanlines
@@ -600,13 +647,16 @@
     },
 
     drawLightPools(ctx, t){
+      const st = this.st || {};
+      const col = st.pool || '#bed7ff';
+      const a = st.poolAlpha || .055;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       for (let i = 0; i < 4; i++){
         const x = 210 + i * 400 + Math.sin(t * .2 + i * 1.9) * 80;
         const g = ctx.createRadialGradient(x, 806, 0, x, 806, 290);
-        g.addColorStop(0, 'rgba(190,215,255,.055)');
-        g.addColorStop(1, 'rgba(190,215,255,0)');
+        g.addColorStop(0, U.rgba(col, a));
+        g.addColorStop(1, U.rgba(col, 0));
         ctx.fillStyle = g;
         ctx.fillRect(x - 300, 706, 600, 194);
       }
