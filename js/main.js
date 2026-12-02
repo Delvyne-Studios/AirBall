@@ -77,8 +77,8 @@
           E.score = [28, 24];
           E.quarter = 4;
           const st = [
-            { pts: 28, fga: 19, fgm: 12, dunks: 3, steals: 2, blocks: 1, bestStreak: 5 },
-            { pts: 24, fga: 21, fgm: 10, dunks: 1, steals: 3, blocks: 2, bestStreak: 3 }
+            { pts: 28, fga: 19, fgm: 12, dunks: 3, steals: 2, blocks: 1, dribbles: 5, fires: 1, bestStreak: 5 },
+            { pts: 24, fga: 21, fgm: 10, dunks: 1, steals: 3, blocks: 2, dribbles: 2, fires: 0, bestStreak: 3 }
           ];
           E.players.forEach((p, i) => { p.stats = st[i]; });
           E.stats = [E.players[0].stats, E.players[1].stats];

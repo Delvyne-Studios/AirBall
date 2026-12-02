@@ -399,12 +399,12 @@
       g.strokeStyle = line(.62);
       g.lineWidth = 3;
       g.beginPath();
-      g.ellipse(800, 818, 168, 66, 0, 0, U.TAU);
+      g.ellipse(800, 818, 148, 58, 0, 0, U.TAU);
       g.stroke();
       g.lineWidth = 1.5;
       g.globalAlpha = .38;
       g.beginPath();
-      g.ellipse(800, 818, 138, 52, 0, 0, U.TAU);
+      g.ellipse(800, 818, 120, 46, 0, 0, U.TAU);
       g.stroke();
       g.restore();
 
@@ -476,29 +476,15 @@
 
     paintLane(g, team, left, P){
       const top = 706, bot = 892;
-      const rim = left ? C.RIM_L : C.RIM_R;
       const depth = C.DUNK_DIST;
       const x0 = left ? C.BOARD_L_X : C.BOARD_R_X;
       const x1 = left ? x0 + depth + 46 : x0 - depth - 46;
       const skew = left ? -34 : 34;
-      const lane = (P && P.lane) || team.primary;
       const lineCol = (P && P.line) || '255,240,215';
-      const laneAlpha = (P && P.laneAlpha) || 1;
       g.save();
-      const grd = g.createLinearGradient(0, top, 0, bot);
-      grd.addColorStop(0, U.rgba(lane, .30 * laneAlpha));
-      grd.addColorStop(.55, U.rgba(lane, .22 * laneAlpha));
-      grd.addColorStop(1, U.rgba(lane, .32 * laneAlpha));
-      g.fillStyle = grd;
-      U.poly(g, [[x0, top], [x1, top], [x1 + skew, bot], [x0 + skew, bot]]);
-      g.fill();
-      // subtle edge on the paint — no extra signage, no zone markers
-      g.strokeStyle = U.rgba(team.secondary, .38);
-      g.lineWidth = 2;
-      g.beginPath();
-      g.moveTo(x1, top); g.lineTo(x1 + skew, bot);
-      g.stroke();
-      g.strokeStyle = 'rgba(' + lineCol + ',.5)';
+      // The paint is the same floor as the rest of the court — no coloured
+      // "dunk zone" block. Only the standard lane boundary is marked.
+      g.strokeStyle = 'rgba(' + lineCol + ',.42)';
       g.lineWidth = 2;
       U.poly(g, [[x0, top], [x1, top], [x1 + skew, bot], [x0 + skew, bot]]);
       g.stroke();
@@ -516,16 +502,12 @@
       g.save();
       g.strokeStyle = 'rgba(' + lineCol + ',.55)';
       g.lineWidth = 3;
+      // The arc bends back toward its own baseline as it runs down the floor,
+      // which keeps it clear of the centre circle instead of colliding with it.
       g.beginPath();
       g.moveTo(base, top);
-      g.bezierCurveTo(base + dir * 10, 760, base + dir * 34, 848, base + dir * 26, bot);
+      g.bezierCurveTo(base - dir * 8, 762, base - dir * 26, 846, base - dir * 20, bot);
       g.stroke();
-      // 3 marker
-      g.globalAlpha = .32;
-      g.fillStyle = (P && P.mark) || '#fff2da';
-      g.font = '700 18px "Bahnschrift","Arial Narrow",sans-serif';
-      g.textAlign = 'center';
-      g.fillText('3', base + dir * 38, 806);
       g.restore();
     },
 

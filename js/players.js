@@ -323,7 +323,7 @@
       return;
     }
     if (style === 'cornrows' || style === 'braids'){
-      // Iverson's iconic flowing braided cornrows
+      // flowing braided cornrows
       cap();
       ctx.fillStyle = col;
       ctx.fill();

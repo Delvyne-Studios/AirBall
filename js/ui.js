@@ -13,7 +13,7 @@
     ['sht', 'SHOOTING', '🎯'],
     ['dnk', 'DUNK', '💥'],
     ['def', 'DEFENSE', '🛡️'],
-    ['pwr', 'POWER', '💪']
+    ['hdl', 'HANDLING', '🏀']
   ];
 
   const S = {
@@ -29,6 +29,8 @@
     portraitKeys: ['', ''],
     scoreTimers: [null, null],
     stripTimer: null,
+    lastHudSync: 0,
+    hudSides: null,
     howFrom: 'home',
     cards: null,
     mode: 'local',   // 'local' | 'ai'
@@ -285,10 +287,28 @@
     }
   }
 
+  /* Rebuild the live attract arena behind the court picker so the backdrop
+     matches whichever floor is highlighted. */
+  function applyCourtBackdrop(){
+    if (!AB.Art || !AB.Stadiums) return;
+    const d1 = ROSTER[S.pick[0]], d2 = ROSTER[S.pick[1]];
+    const theme = {
+      a: Object.assign({}, d1.colors, { name: d1.short }),
+      b: Object.assign({}, d2.colors, { name: d2.short }),
+      p1: d1, p2: d2,
+      label1: d1.short, label2: d2.short,
+      stadium: S.arena
+    };
+    AB.Art.init(theme);
+    const E = AB.Engine;
+    if (E && E.mode === 'attract') E.theme = theme;
+  }
+
   function setArena(id){
     if (!id || id === S.arena) return;
     AB.Audio.tick();
     S.arena = id;
+    applyCourtBackdrop();
     refreshCourt();
   }
 
@@ -697,6 +717,7 @@
     $('screen-court').classList.remove('is-hidden');
     $('hud').classList.add('is-hidden');
     buildCourtCards();
+    applyCourtBackdrop();
     refreshCourt();
     AB.Audio.ui();
   }
@@ -717,6 +738,8 @@
       state: $('ah' + (i + 1) + '-state'),
       time: $('ah' + (i + 1) + '-time')
     }));
+    S.hudSides = [document.querySelector('.sb-p1'), document.querySelector('.sb-p2')];
+    S.lastHudSync = 0;
     closeOverlay();
     hideScreens();
     $('hud').classList.remove('is-hidden');
@@ -814,8 +837,8 @@
     for (let i = 0; i < 2; i++){
       const p = E.players[i];
       const n = i + 1;
-      const side = $('hud').querySelector('.sb-p' + n);
-      side.classList.toggle('on-fire', !!p.onFire);
+      const side = (S.hudSides && S.hudSides[i]) || $('hud').querySelector('.sb-p' + n);
+      if (side) side.classList.toggle('on-fire', !!p.onFire);
       updateAir(i, p);
     }
   }
@@ -827,20 +850,30 @@
     const v = U.clamp(p.air || 0, 0, 1);
     const pct = Math.round(v * 100);
     // Sub-pixel precision keeps the bar from snapping between whole percents.
-    els.fill.style.width = (v * 100).toFixed(2) + '%';
+    // Only touch the DOM when the change is actually visible.
+    const w = v * 100;
+    if (els.lastW == null || Math.abs(w - els.lastW) >= .35 || v === 0 || v === 1){
+      els.fill.style.width = w.toFixed(2) + '%';
+      els.lastW = w;
+    }
     if (els.pct.textContent !== pct + '%') els.pct.textContent = pct + '%';
     els.box.classList.toggle('on-fire', !!p.onFire);
     els.box.classList.toggle('draining', !!p.onFire);
     els.box.classList.toggle('full', !p.onFire && v >= 1);
     const label = p.onFire ? 'ON FIRE' : (v >= 1 ? 'FULL' : (v > .66 ? 'HOT' : (v > .33 ? 'RISING' : 'CHARGING')));
     if (els.state.textContent !== label) els.state.textContent = label;
-    els.time.textContent = Math.max(0, p.fireT || 0).toFixed(1) + 's';
+    const timeTxt = Math.max(0, p.fireT || 0).toFixed(1) + 's';
+    if (els.time.textContent !== timeTxt) els.time.textContent = timeTxt;
   }
 
   function tick(){
     if (!S.hudOn) return;
     const E = AB.Engine;
-    if (E && E.mode === 'match') updateHUD(E);
+    if (!E || E.mode !== 'match') return;
+    const now = performance.now();
+    if (now - S.lastHudSync < 50) return;
+    S.lastHudSync = now;
+    updateHUD(E);
   }
 
   /* ------------------------------------------------------------
@@ -913,16 +946,23 @@
   function resultBlock(p, side){
     const s = p.stats;
     const cell = (label, value) => `<div class="qb-cell"><span>${label}</span><b>${value}</b></div>`;
+    const crossNote = s.dribbles > 0
+      ? `<div class="result-note">${s.dribbles >= 6 ? 'ANKLE BREAKER' : s.dribbles >= 3 ? 'GREAT DRIBBLE' : 'CLEAN HANDLES'} ×${s.dribbles}</div>`
+      : '';
     return `<div class="result-team p${side + 1}">
       <h4><span>${p.data.short}</span><em>P${side + 1}</em></h4>
       <div class="qb-breakdown">
         ${cell('PTS', s.pts)}
         ${cell('FG', s.fgm + '/' + s.fga)}
+        ${cell('FG%', s.fga ? Math.round(s.fgm / s.fga * 100) + '%' : '0%')}
+        ${cell('CROSS', s.dribbles)}
         ${cell('DUNK', s.dunks)}
         ${cell('STL', s.steals)}
         ${cell('BLK', s.blocks)}
+        ${cell('FIRE', s.fires)}
         ${cell('BEST RUN', s.bestStreak)}
       </div>
+      ${crossNote}
     </div>`;
   }
 
@@ -933,10 +973,11 @@
       { k: ['F', 'L'], hot: 0, t: '<b>SHOT ACCURACY.</b> Every shot is a real roll: SHT rating, distance and the defender\'s contest decide it. Every athlete shoots to his own rating — Curry is lethal, Shaq is not a shooter. Balls can swish, rattle in, brick off the glass or rim, or come up an airball.' },
       { k: ['F', 'L'], hot: 0, t: '<b>SLAM DUNK.</b> Drive inside the paint and press action to unleash a high-flying 5-phase rim-rocking jam! DNK rating sets how far out you can take off.' },
       { k: ['F', 'L'], hot: 0, t: '<b>STEAL (ANTI-SPAM).</b> Chip at the ball when you are within reach — no dice roll, it is pure distance plus your DEF rating. High DEF players reach further. A whiff locks your keyboard for <b>0.8s</b> while you recover.' },
-      { k: ['F', 'L'], hot: 0, t: '<b>BLOCK.</b> Jump high as the shooter rises and press action near the release point to swat the ball away.' },
-      { k: ['3', '2'], full: true, t: '<b>SCORING & BUZZER BEATERS.</b> 3 for deep treys, 2 inside. A shot released before the horn still counts if it drops — and it erupts into a <b>BUZZER BEATER</b> celebration!' },
-      { k: ['SPD', 'SHT', 'DEF'], full: true, t: '<b>STATS MATTER.</b> SPD makes you faster, SHT sets your shot percentage, DEF lengthens your steal reach, DNK adds dunk range and PWR raises your jump. Same controls, different athletes.' },
-      { k: ['🔥'], full: true, t: '<b>AIR METER.</b> Scoring, getting scored on and clean steals all charge the air bar at the bottom of the screen — conceding charges it fastest. Fill it and your legend catches fire: a speed boost, an unmissable shot, and a burning aura that lasts <b>15 seconds</b> of game clock. The bar burns down while it runs; dead balls, breaks and pauses freeze it.' }
+      { k: ['F', 'L'], hot: 0, t: '<b>BLOCK.</b> Jump high as the shooter rises and press action near the release point to swat the ball away. Your <b>DEF</b> rating sets your block radius — big, high-DEF defenders cover far more air.' },
+      { k: ['3', '2'], full: true, t: '<b>SCORING & BUZZER BEATERS.</b> 3 for deep treys, 2 inside. A shot released before the horn still counts if it drops through the hoop.' },
+      { k: ['A', 'D'], full: true, t: '<b>CROSSOVER BURST.</b> Snap your dribble the other way while moving with the ball for a short acceleration explosion. HANDLING makes the burst stronger and the ball harder to strip. Every clean crossover near your defender is counted in the final stats.' },
+      { k: ['SPD', 'SHT', 'DEF'], full: true, t: '<b>STATS MATTER.</b> SPD makes you faster, SHT sets your shot percentage, DEF lengthens your steal reach <i>and</i> your block radius, DNK adds dunk range and lift, and HANDLING powers the crossover burst. Same controls, different athletes.' },
+      { k: ['🔥'], full: true, t: '<b>AIR METER.</b> Scoring, getting scored on and clean steals all charge the air bar at the bottom of the screen — conceding charges it fastest. Fill it and your legend catches fire: a speed boost, a <b>+20% shot accuracy</b> boost and a wider block radius for <b>15 seconds</b> of game clock. It is a real advantage, not a guaranteed bucket. The bar burns down while it runs; dead balls, breaks and pauses freeze it.' }
     ].map(it => `
       <div class="how-item${it.full ? ' full' : ''}">
         <div class="k">${it.k.map((x, i) => `<b class="${it.hot === i ? 'hot' : ''}">${x}</b>`).join('')}</div>

@@ -13,7 +13,7 @@
     RIM_L: 190, RIM_R: 1410,
     RIM_Y: 432,
     RIM_HALF: 47,
-    RIM_RADIUS: 7,
+    RIM_RADIUS: 5.5,
     BOARD_L_X: 130, BOARD_R_X: 1470,
     BOARD_W: 12,
     BOARD_TOP: 244, BOARD_BOT: 486,
@@ -24,7 +24,7 @@
     DUNK_DIST: 275,
     PLAYER_H: 178,
 
-    QUARTER_TIME: 60,
+    QUARTER_TIME: 30,
     OVERTIME_TIME: 30,
     PICKUP_RADIUS: 58,
 
@@ -39,6 +39,8 @@
     AIR_STEAL: 0.12,
     FIRE_TIME: 15,
     FIRE_SPEED: 1.30,
+    FIRE_ACC: 1.20,      // +20% shot accuracy while on fire (never a guaranteed make)
+    FIRE_BLOCK: 1.30,    // wider block reach while on fire
 
     P1_COLOR: '#37d9ff',
     P2_COLOR: '#ff6440'
@@ -47,21 +49,21 @@
   /* 5 CORE IMPACTFUL STATS:
      spd = Speed & court mobility
      sht = Pure shooting accuracy & range
-     dnk = Dunk power & takeoff launch range
+     dnk = Dunk power, takeoff launch range & vertical lift
      def = Defense, steal strip chance & contest pressure
-     pwr = Physical strength, vertical jump & clutch resilience
+     hdl = Ball handling, crossover burst strength & ball security
   */
-  AB.STAT_KEYS = ['spd', 'sht', 'dnk', 'def', 'pwr'];
+  AB.STAT_KEYS = ['spd', 'sht', 'dnk', 'def', 'hdl'];
   AB.STAT_LABELS = {
     spd: 'SPEED',
     sht: 'SHOOTING',
     dnk: 'DUNK',
     def: 'DEFENSE',
-    pwr: 'POWER'
+    hdl: 'HANDLING'
   };
 
   AB.overall = function(a){
-    const w = { spd: .20, sht: .25, dnk: .20, def: .20, pwr: .15 };
+    const w = { spd: .20, sht: .24, dnk: .18, def: .20, hdl: .18 };
     let s = 0, t = 0;
     for (const k in w){ s += (a[k] || 0) * w[k]; t += w[k]; }
     return Math.round(s / t);
@@ -77,6 +79,7 @@
   AB.ROSTER = [
     P({
       id:'curry', name:'Stephen Curry', first:'STEPHEN', short:'CURRY', nick:'“CHEF CURRY”', num:'30',
+      card:'images players/Final Cards/Curry.png',
       team:'Golden State Warriors', abbr:'GSW', sig:'LIMITLESS RANGE · QUICK TRIGGER',
       colors:{ primary:'#1D428A', secondary:'#FFC72C', dark:'#0A1836', jersey:'#1D428A', trim:'#FFC72C', text:'#FFC72C' },
       skin:'#d89f72', skinShade:'#af7348', skinLight:'#f0b88d',
@@ -85,7 +88,7 @@
       eyes:'#4a311b', brows:'#1c140e',
       headband:null, sleeve:'#FFC72C', wrist:'#FFC72C', armband:null,
       body:{ h:.97, build:.88, shoulders:.94 },
-      attrs:{ spd:94, sht:99, dnk:58, def:82, pwr:76 },
+      attrs:{ spd:95, sht:99, dnk:62, def:86, hdl:99 },
       style:'Greatest shooter of all time. Deadly from any spot on the floor.'
     }),
     P({
@@ -99,7 +102,7 @@
       eyes:'#26180f', brows:'#140e0c',
       headband:'#552583', sleeve:'#1a1a1e', wrist:'#FDB927', armband:null,
       body:{ h:1.06, build:1.10, shoulders:1.12 },
-      attrs:{ spd:91, sht:88, dnk:98, def:93, pwr:99 },
+      attrs:{ spd:95, sht:92, dnk:99, def:97, hdl:97 },
       style:'Unstoppable freight train with unmatched raw power and elite court vision.'
     }),
     P({
@@ -113,7 +116,7 @@
       eyes:'#22140b', brows:'#140d0a',
       headband:null, sleeve:null, wrist:'#ffffff', armband:'#CE1141',
       body:{ h:1.01, build:1.00, shoulders:1.02 },
-      attrs:{ spd:97, sht:95, dnk:98, def:98, pwr:92 },
+      attrs:{ spd:98, sht:97, dnk:99, def:99, hdl:96 },
       style:'The undisputed standard. Unstoppable hangtime, lethal jumper, lockdown defense.'
     }),
     P({
@@ -127,7 +130,7 @@
       eyes:'#23150d', brows:'#150f0d',
       headband:null, sleeve:'#552583', wrist:'#552583', armband:null,
       body:{ h:1.00, build:.98, shoulders:1.01 },
-      attrs:{ spd:93, sht:96, dnk:93, def:92, pwr:88 },
+      attrs:{ spd:95, sht:97, dnk:96, def:95, hdl:96 },
       style:'Relentless footwork and fearless shot-making in the clutch.'
     }),
     P({
@@ -141,7 +144,7 @@
       eyes:'#20130a', brows:'#130e0c',
       headband:null, sleeve:null, wrist:'#E56020', armband:null,
       body:{ h:1.09, build:.86, shoulders:.96 },
-      attrs:{ spd:88, sht:98, dnk:90, def:86, pwr:84 },
+      attrs:{ spd:90, sht:99, dnk:92, def:89, hdl:89 },
       style:'Seven-foot sharpshooter who can elevate and drain over anyone.'
     }),
     P({
@@ -155,7 +158,7 @@
       eyes:'#1e120a', brows:'#120d0b',
       headband:null, sleeve:null, wrist:'#EEE1C6', armband:null,
       body:{ h:1.09, build:1.08, shoulders:1.10 },
-      attrs:{ spd:93, sht:72, dnk:99, def:97, pwr:99 },
+      attrs:{ spd:95, sht:80, dnk:99, def:98, hdl:86 },
       style:'Ridiculous wingspan and freak athleticism that turns the paint into a warzone.'
     }),
     P({
@@ -169,7 +172,7 @@
       eyes:'#302014', brows:'#26180f',
       headband:null, sleeve:null, wrist:'#00538C', armband:null,
       body:{ h:1.03, build:1.06, shoulders:1.04 },
-      attrs:{ spd:82, sht:96, dnk:65, def:80, pwr:90 },
+      attrs:{ spd:86, sht:96, dnk:70, def:86, hdl:99 },
       style:'Master of tempo and stepback wizardry. Makes the hardest shots look effortless.'
     }),
     P({
@@ -183,21 +186,22 @@
       eyes:'#1e1208', brows:'#130d0a',
       headband:null, sleeve:null, wrist:'#FDB927', armband:null,
       body:{ h:1.12, build:1.32, shoulders:1.24 },
-      attrs:{ spd:74, sht:50, dnk:99, def:94, pwr:100 },
+      attrs:{ spd:85, sht:86, dnk:99, def:97, hdl:78 },
       style:'The most physically dominant force in basketball history. Backboard breaker.'
     }),
     P({
-      id:'iverson', name:'Allen Iverson', first:'ALLEN', short:'IVERSON', nick:'“THE ANSWER”', num:'3',
-      team:'Philadelphia 76ers', abbr:'PHI', sig:'KILLER CROSSOVER · PURE HEART',
-      colors:{ primary:'#006BB6', secondary:'#ED174C', dark:'#001E33', jersey:'#006BB6', trim:'#ED174C', text:'#ED174C' },
-      skin:'#6c4123', skinShade:'#4c2912', skinLight:'#8c5a35',
-      hair:{ style:'cornrows', color:'#140e0c', light:'#281c17' },
-      facial:'goatee', beard:'#18100c',
-      eyes:'#201209', brows:'#140e0c',
-      headband:'#ED174C', sleeve:'#ffffff', wrist:'#ED174C', armband:null,
-      body:{ h:.94, build:.86, shoulders:.94 },
-      attrs:{ spd:99, sht:90, dnk:75, def:92, pwr:70 },
-      style:'Lightning fast first step and legendary ankle-breaking handles.'
+      id:'bird', name:'Larry Bird', first:'LARRY', short:'BIRD', nick:'“LARRY LEGEND”', num:'33',
+      card:'images players/Final Cards/Bird.png',
+      team:'Boston Celtics', abbr:'BOS', sig:'COLD-BLOODED · UNSTOPPABLE SHOT',
+      colors:{ primary:'#007A33', secondary:'#BA9653', dark:'#00281A', jersey:'#007A33', trim:'#BA9653', text:'#BA9653' },
+      skin:'#e0b48e', skinShade:'#bd8d67', skinLight:'#f3cfad',
+      hair:{ style:'wavy', color:'#8a6a3f', light:'#b08b56' },
+      facial:'stubble', beard:'#6a4a2a',
+      eyes:'#3a5a7a', brows:'#6a4a2a',
+      headband:null, sleeve:null, wrist:'#BA9653', armband:null,
+      body:{ h:1.04, build:.94, shoulders:.98 },
+      attrs:{ spd:86, sht:99, dnk:78, def:90, hdl:93 },
+      style:'Deadly from anywhere with ice in his veins and one of the purest strokes ever.'
     }),
     P({
       id:'jokic', name:'Nikola Jokić', first:'NIKOLA', short:'JOKIC', nick:'“THE JOKER”', num:'15',
@@ -210,7 +214,7 @@
       eyes:'#322216', brows:'#2a1b10',
       headband:null, sleeve:null, wrist:'#FEC524', armband:null,
       body:{ h:1.06, build:1.14, shoulders:1.08 },
-      attrs:{ spd:70, sht:95, dnk:68, def:84, pwr:96 },
+      attrs:{ spd:84, sht:96, dnk:78, def:89, hdl:95 },
       style:'Softest touch in the league with legendary basketball genius.'
     })
   ];
@@ -225,7 +229,7 @@
     giannis:{ w:1.00, jaw:1.08, len:1.08, eye:1.00, nose:1.20, lip:1.12, brow:1.05 },
     doncic: { w:1.03, jaw:1.00, len:.99, eye:1.00, nose:1.05, lip:1.05, brow:.95 },
     shaq:   { w:1.09, jaw:1.16, len:.97, eye:.98, nose:1.18, lip:1.12, brow:1.08 },
-    iverson:{ w:.93, jaw:.96, len:.99, eye:1.00, nose:.96, lip:.98, brow:.96 },
+    bird:   { w:1.02, jaw:1.03, len:1.05, eye:.98, nose:1.12, lip:1.02, brow:.98 },
     jokic:  { w:1.04, jaw:1.02, len:1.00, eye:.98, nose:1.12, lip:1.06, brow:.94 }
   };
   for (const p of AB.ROSTER){

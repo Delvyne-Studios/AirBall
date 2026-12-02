@@ -66,7 +66,6 @@ svg{display:block;}
   background:rgba(13,20,32,.72);
   border:1px solid var(--line);
   color:#cfe0f5;
-  backdrop-filter:blur(10px);
   transition:.18s ease;
   position:relative;
 }
@@ -93,7 +92,6 @@ svg{display:block;}
     inset 0 1px 0 rgba(255,255,255,.14),
     inset 0 0 60px rgba(80,140,255,.05);
   overflow:hidden;
-  backdrop-filter:blur(14px);
 }
 .scoreboard:before{
   content:"";position:absolute;inset:0;
@@ -171,7 +169,6 @@ svg{display:block;}
     linear-gradient(180deg,rgba(27,23,15,.92),rgba(9,11,16,.95));
   border:1px solid rgba(255,210,110,.26);
   box-shadow:0 16px 40px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,230,170,.16);
-  backdrop-filter:blur(10px);
   overflow:hidden;
   transition:border-color .3s,box-shadow .3s;
 }
@@ -268,7 +265,6 @@ svg{display:block;}
   background:rgba(8,12,20,.62);
   border:1px solid rgba(255,255,255,.08);
   font-size:10px;letter-spacing:.09em;color:var(--txt-mute);
-  backdrop-filter:blur(8px);
   white-space:nowrap;
   transition:opacity .5s;
 }
@@ -965,6 +961,10 @@ svg{display:block;}
 .result-team.p2 h4 span{color:var(--p2);}
 .result-team .qb-breakdown{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:0;}
 .result-team .qb-cell{min-width:0;padding:7px 8px;}
+.result-note{
+  margin-top:6px;font-size:8px;letter-spacing:.16em;font-weight:800;
+  color:#ffd08a;text-transform:uppercase;
+}
 
 .roster-modal{gap:8px;margin-top:18px;}
 .roster-row{align-items:center;padding:7px 10px;gap:9px;}

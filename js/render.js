@@ -28,7 +28,6 @@
       sy += Math.cos(p * .7) * 5;
       zoom = 1.028 + Math.sin(t * .11) * .006;
     }
-    if (this.slow > 0) zoom += this.slow * .012;
     ctx.translate(C.W / 2, C.H / 2);
     ctx.scale(zoom, zoom);
     ctx.translate(-C.W / 2 + sx, -C.H / 2 + sy);
@@ -141,6 +140,9 @@
     ctx.globalAlpha = .13;
     const order = this.players.slice().sort((a, b) => (a.hasBall ? 1 : 0) - (b.hasBall ? 1 : 0));
     for (const p of order){
+      // A dunker is high off the floor and the mirror image is barely
+      // visible — skip that second full body draw so the jam stays smooth.
+      if (p.dunk || p.z > 40) continue;
       ctx.save();
       Players.draw(ctx, p, t, 0);
       ctx.restore();
@@ -294,8 +296,6 @@
         ctx.globalAlpha = a * .9;
         ctx.strokeStyle = p.color;
         ctx.lineWidth = p.size * .6;
-        ctx.shadowColor = p.color;
-        ctx.shadowBlur = 8;
         ctx.beginPath();
         ctx.moveTo(p.x, p.y);
         ctx.lineTo(p.x - p.vx * .016, p.y - p.vy * .016);
@@ -361,7 +361,7 @@
       ctx.strokeText(p.text, 0, 0);
       ctx.fillStyle = p.color;
       ctx.shadowColor = p.color;
-      ctx.shadowBlur = p.size * .5;
+      ctx.shadowBlur = Math.min(14, p.size * .32);
       ctx.fillText(p.text, 0, 0);
       ctx.restore();
     }
@@ -371,58 +371,42 @@
      countdown + quarter banner
      ------------------------------------------------------------ */
   Engine.drawPhaseOverlay = function(ctx, t){
-    /* ---- buzzer beater spectacle ---------------------------------- */
+    /* ---- buzzer beater: a brief, tasteful banner ------------------- */
     if (this.buzzerBanner > 0){
-      const life = 3.5;
+      const life = 1.6;
       const k = 1 - U.clamp(this.buzzerBanner / life, 0, 1);
-      const a = Math.min(1, k * 8) * Math.min(1, this.buzzerBanner / .55);
+      const a = Math.min(1, k * 8) * Math.min(1, this.buzzerBanner / .4);
 
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const bg = ctx.createRadialGradient(C.W / 2, 330, 40, C.W / 2, 330, 760);
-      bg.addColorStop(0, `rgba(255,200,90,${.42 * a})`);
-      bg.addColorStop(.45, `rgba(255,140,40,${.16 * a})`);
+      const bg = ctx.createRadialGradient(C.W / 2, 300, 40, C.W / 2, 300, 620);
+      bg.addColorStop(0, `rgba(255,200,90,${.20 * a})`);
+      bg.addColorStop(.5, `rgba(255,140,40,${.07 * a})`);
       bg.addColorStop(1, 'rgba(255,90,20,0)');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, C.W, C.H);
-
-      // rotating god-rays
-      ctx.translate(C.W / 2, 330);
-      ctx.rotate(t * .35);
-      ctx.globalAlpha = a * .16;
-      ctx.fillStyle = '#ffd166';
-      for (let i = 0; i < 16; i++){
-        ctx.rotate(Math.PI / 8);
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(780, -30);
-        ctx.lineTo(780, 30);
-        ctx.closePath();
-        ctx.fill();
-      }
       ctx.restore();
 
-      const pop = .72 + U.easeOutBack(U.clamp(k * 5, 0, 1)) * .28;
-      const breathe = 1 + Math.sin(this.buzzerBanner * 9) * .02;
+      const pop = .9 + U.easeOutBack(U.clamp(k * 5, 0, 1)) * .1;
       ctx.save();
       ctx.globalAlpha = a;
-      ctx.translate(C.W / 2, 340);
-      ctx.scale(pop * breathe, pop * breathe);
+      ctx.translate(C.W / 2, 300);
+      ctx.scale(pop, pop);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      U.drawSpaced(ctx, 'AT THE HORN', 0, -120, 9, { size: 18, weight: 800, color: '#ffe9a8', shadow: 'rgba(255,170,50,.8)', blur: 14 });
-      ctx.font = '700 96px "Bahnschrift","Arial Narrow",sans-serif';
-      ctx.lineWidth = 15;
-      ctx.strokeStyle = 'rgba(12,6,0,.55)';
-      ctx.strokeText('BUZZER BEATER', 0, 10);
-      const tg = ctx.createLinearGradient(0, -62, 0, 74);
+      U.drawSpaced(ctx, 'AT THE HORN', 0, -52, 6, { size: 13, weight: 800, color: '#ffe9a8', shadow: 'rgba(255,170,50,.7)', blur: 10 });
+      ctx.font = '700 46px "Bahnschrift","Arial Narrow",sans-serif';
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = 'rgba(12,6,0,.5)';
+      ctx.strokeText('BUZZER BEATER', 0, 4);
+      const tg = ctx.createLinearGradient(0, -30, 0, 34);
       tg.addColorStop(0, '#ffffff');
-      tg.addColorStop(.45, '#ffe39a');
-      tg.addColorStop(1, '#ff8a1c');
+      tg.addColorStop(.5, '#ffe39a');
+      tg.addColorStop(1, '#ff9a2e');
       ctx.fillStyle = tg;
-      ctx.shadowColor = 'rgba(255,150,30,.9)';
-      ctx.shadowBlur = 72;
-      ctx.fillText('BUZZER BEATER', 0, 10);
+      ctx.shadowColor = 'rgba(255,150,30,.7)';
+      ctx.shadowBlur = 30;
+      ctx.fillText('BUZZER BEATER', 0, 4);
       ctx.restore();
     }
 

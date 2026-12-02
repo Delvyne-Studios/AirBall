@@ -15,6 +15,7 @@
     volume: 0.8,
     crowdLevel: 0,
     _crowdNodes: null,
+    _ambientOn: null,
 
     unlock(){
       if (this.started) {
@@ -48,6 +49,29 @@
           d[i] = last * 3.2 + white * 0.25;
         }
         this.noiseBuf = buf;
+
+        // The arena ambience is a continuously looping bed. Looping the raw
+        // noise buffer above clicked every couple of seconds (the waveform
+        // jumps at the loop point) — that click was the "beep" that never
+        // stopped. This dedicated bed has its ends crossfaded into each
+        // other, so the loop is seamless and silent at the seam.
+        const ambLen = Math.floor(ctx.sampleRate * 3.2);
+        const amb = ctx.createBuffer(1, ambLen, ctx.sampleRate);
+        const ad = amb.getChannelData(0);
+        const fade = Math.floor(ctx.sampleRate * 0.3);
+        const tmp = new Float32Array(ambLen);
+        let alast = 0;
+        for (let i = 0; i < ambLen; i++){
+          const white = Math.random() * 2 - 1;
+          alast = (alast + 0.02 * white) / 1.02;
+          tmp[i] = alast * 2.2 + white * 0.16;
+        }
+        for (let i = 0; i < ambLen; i++){
+          const tail = tmp[(i + ambLen - fade) % ambLen];
+          const k = i < fade ? i / fade : 1;
+          ad[i] = tmp[i] * k + tail * (1 - k);
+        }
+        this.ambBuf = amb;
         this.started = true;
         this._crowd();
       } catch (e) { /* audio is a luxury */ }
@@ -110,29 +134,45 @@
     _crowd(){
       if (!this.started) return;
       const ctx = this.ctx;
+      if (this._crowdNodes){
+        try { this._crowdNodes.src.stop(); } catch (e) {}
+        if (this._ambientTimer) clearInterval(this._ambientTimer);
+        this._crowdNodes = null;
+      }
       const src = ctx.createBufferSource();
-      src.buffer = this.noiseBuf;
+      src.buffer = this.ambBuf || this.noiseBuf;
       src.loop = true;
       const f = ctx.createBiquadFilter();
-      f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 0.55;
+      f.type = 'bandpass'; f.frequency.value = 620; f.Q.value = 0.35;
       const f2 = ctx.createBiquadFilter();
-      f2.type = 'lowpass'; f2.frequency.value = 2100;
+      f2.type = 'lowpass'; f2.frequency.value = 1750;
       const g = ctx.createGain();
-      g.gain.value = 0.05;
+      g.gain.value = 0.0001;
       src.connect(f); f.connect(f2); f2.connect(g); g.connect(this.crowdBus);
       src.start();
       this._crowdNodes = { src, g, f };
+      const level = () => 0.006 + this.crowdLevel * 0.085;
+      g.gain.setTargetAtTime(this._ambientOn === false ? 0.0001 : level(), ctx.currentTime, 0.4);
       this._ambientTimer = setInterval(() => {
-        if (!this.ctx || this.muted) return;
-        const lvl = 0.04 + this.crowdLevel * 0.1;
-        g.gain.setTargetAtTime(lvl, this.ctx.currentTime, 1.2);
+        if (!this.ctx) return;
+        const target = (this.muted || this._ambientOn === false) ? 0.0001 : level();
+        g.gain.setTargetAtTime(target, this.ctx.currentTime, 1.2);
       }, 1400);
+    },
+
+    /* The arena bed is a live-match sound: on in play, silent on pause/menu. */
+    ambient(on){
+      this._ambientOn = !!on;
+      if (this._crowdNodes && this.ctx){
+        const target = (on && !this.muted) ? 0.006 + this.crowdLevel * 0.085 : 0.0001;
+        this._crowdNodes.g.gain.setTargetAtTime(target, this.ctx.currentTime, 0.45);
+      }
     },
 
     crowd(level){
       this.crowdLevel = AB.U.clamp(level, 0, 1);
-      if (this._crowdNodes && this.ctx && !this.muted){
-        this._crowdNodes.g.gain.setTargetAtTime(0.038 + this.crowdLevel * 0.11, this.ctx.currentTime, 0.6);
+      if (this._crowdNodes && this.ctx && !this.muted && this._ambientOn !== false){
+        this._crowdNodes.g.gain.setTargetAtTime(0.006 + this.crowdLevel * 0.085, this.ctx.currentTime, 0.6);
       }
     },
 
@@ -160,10 +200,20 @@
       this._tone({ freq: 180, to: 120, type: 'sine', dur: 0.07, gain: 0.05, pan });
     },
 
-    swish(pan = 0){
-      this._noise({ dur: 0.32, freq: 1500, to: 5200, gain: 0.11, q: 1.4, attack: 0.02, filter: 'bandpass', pan });
-      this._noise({ dur: 0.2, freq: 600, to: 1500, gain: 0.05, q: 0.8, attack: 0.005, pan });
-      this._tone({ freq: 2300, to: 1500, type: 'sine', dur: 0.1, gain: 0.025, pan });
+    swish(pan = 0, clean = true){
+      // clean: dead-centre, nothing-but-net. A long silky mesh swoosh with a
+      // soft bottom to it. Anything that clanged off iron or glass on the way
+      // in gets the shorter, rattlier version, so the two never sound alike.
+      if (clean){
+        this._noise({ dur: 0.42, freq: 900, to: 6200, gain: 0.13, q: 1.0, attack: 0.03, filter: 'bandpass', pan });
+        this._noise({ dur: 0.3, freq: 2600, to: 700, gain: 0.06, q: 0.9, attack: 0.012, pan });
+        this._tone({ freq: 1900, to: 760, type: 'sine', dur: 0.16, gain: 0.035, pan });
+        this._tone({ freq: 132, to: 72, type: 'sine', dur: 0.2, gain: 0.06, pan, delay: 0.03 });
+      } else {
+        this._noise({ dur: 0.24, freq: 1300, to: 3200, gain: 0.09, q: 1.7, attack: 0.02, filter: 'bandpass', pan });
+        this._noise({ dur: 0.14, freq: 620, to: 1400, gain: 0.045, q: 1.2, attack: 0.005, pan });
+        this._tone({ freq: 1500, to: 1050, type: 'triangle', dur: 0.09, gain: 0.03, pan });
+      }
     },
 
     rim(pan = 0){
@@ -217,6 +267,16 @@
     beep(high = false){
       this._tone({ freq: high ? 1180 : 760, type: 'sine', dur: 0.16, gain: 0.075 });
       this._tone({ freq: high ? 590 : 380, type: 'triangle', dur: 0.14, gain: 0.03 });
+    },
+
+    crossover(pan = 0){
+      this._noise({ dur: 0.055, freq: 950, to: 280, gain: 0.05, q: 1.6, pan });
+      this._tone({ freq: 190, to: 92, type: 'sine', dur: 0.085, gain: 0.05, pan });
+    },
+
+    airUp(step = 1){
+      const f = 480 + Math.max(1, Math.min(3, step)) * 150;
+      this._tone({ freq: f, to: f * 1.22, type: 'sine', dur: 0.085, gain: 0.028 });
     },
 
     tick(){
