@@ -126,7 +126,7 @@
         hasBall: false,
         charging: false, chargeT: 0, chargePower: 0, shotDist: 0,
         stealCd: 0, blockT: 0, stumbleT: 0, landT: 0, lockT: 0,
-        pickupLock: 0, graceT: 0,
+        pickupLock: 0, graceT: 0, shotLockT: 0,
         dribblePhase: 0, ballAnim: { x: 0, y: 0 },
         burstT: 0, burstDir: 0, burstCd: 0, lastDir: 0,
         beatT: 0, beatSide: 0, beatOpp: null, beatDone: false,
@@ -236,6 +236,7 @@
         p.hasBall = false; p.charging = false; p.dunk = null; p.stateT = 0;
         p.facing = p.attackDir;
         p.pickupLock = 0; p.graceT = 0; p.stumbleT = 0; p.lockT = 0;
+        p.shotLockT = 0;
         p.dribblePhase = 0;
       }
       this.ball = this.makeBall(800, 246, 'loose', -1);
@@ -259,6 +260,7 @@
         p.z = 0; p.vx = 0; p.vz = 0; p.grounded = true; p.state = 'idle';
         p.charging = false; p.hasBall = false; p.dunk = null;
         p.stumbleT = 0; p.landT = 0; p.lockT = 0; p.pickupLock = 0; p.graceT = 0; p.stateT = 0;
+        p.shotLockT = 0;
       }
       off.facing = off.attackDir;
       def.facing = -off.attackDir;
@@ -494,6 +496,7 @@
         p.celebrate = Math.max(0, p.celebrate - dt);
         p.pickupLock = Math.max(0, p.pickupLock - dt);
         p.graceT = Math.max(0, p.graceT - dt);
+        p.shotLockT = Math.max(0, p.shotLockT - dt);
         p.airPop = Math.max(0, p.airPop - dt * 2.6);
         p.burstT = Math.max(0, p.burstT - dt);
         p.burstCd = Math.max(0, p.burstCd - dt);
@@ -545,50 +548,55 @@
           }
         }
 
-        // ---- crossover burst -------------------------------------------
-        // A hard change of direction with the ball snaps the handler around
-        // and fires a short explosion of acceleration. HANDLING sets how
-        // violent the cut is. The hype line is NOT awarded for the switch
-        // itself — it only lands when the cut actually carries the handler
-        // past the defender (see the beat check after the movement block).
+        // ---- attacking dribble burst -----------------------------------
+        // The speed explosion is only for a genuine drive at a set defender.
+        // The handler must be moving toward his own basket with the defender
+        // between him and the rim, close enough to contest. Reversing away or
+        // dribbling in open space no longer gets a free boost.
         const hdlN = U.clamp((p.data.attrs.hdl || 0) / 100, 0, 1);
-        if (p.hasBall && p.grounded && dir !== 0 && !p.dunk && !p.charging &&
-            p.state !== 'release' && p.burstCd <= 0 && p.lastDir &&
-            dir === -p.lastDir && p.vx * dir < -45){
-          p.burstT = .26 + hdlN * .14;
+        // Every core burst number is 15% stronger than the original move.
+        const DRIBBLE_BUFF = 1.15;
+        const opp = this.opponent(p);
+        const oppGap = Math.abs(opp.x - p.x);
+        const drivingToScore = dir !== 0 && dir === p.attackDir;
+        const oppGoalSide = (opp.x - p.x) * p.attackDir > 0;
+        const oppClose = oppGap <= this.stealReach(opp) + 50;
+        // Only kick off the boost when the drive starts: a fresh direction,
+        // a turn back toward the rim, or exploding out of a standstill.
+        const startingDrive = p.lastDir !== dir || Math.abs(p.vx) < 100 || p.vx * dir < 0;
+        if (p.hasBall && p.grounded && drivingToScore && oppGoalSide && oppClose &&
+            startingDrive && !p.dunk && !p.charging && p.state !== 'release' &&
+            p.burstCd <= 0){
+          p.burstT = (.26 + hdlN * .14) * DRIBBLE_BUFF;
           p.burstDir = dir;
-          p.burstCd = .50 - hdlN * .14;
-          p.graceT = Math.max(p.graceT, .12 + hdlN * .08);
-          const opp = this.opponent(p);
-          p.beatT = .55;
-          p.beatSide = U.sign(opp.x - p.x) || -dir;
-          p.beatOpp = opp;
-          p.beatDone = false;
-          AB.Audio.crossover(this.pan(p.x));
+          p.burstCd = (.50 - hdlN * .14) / DRIBBLE_BUFF;
+          p.graceT = Math.max(p.graceT, (.12 + hdlN * .08) * DRIBBLE_BUFF);
+          if (p.beatT <= 0){
+            p.beatT = .68;
+            p.beatSide = U.sign(opp.x - p.x) || -dir;
+            p.beatOpp = opp;
+            p.beatDone = false;
+            AB.Audio.crossover(this.pan(p.x));
+          }
         }
         if (dir !== 0) p.lastDir = dir;
         const burstOn = p.burstT > 0 && p.burstDir === dir;
         // The burst is the whole point of the move: an instant hard cut out
         // of his own momentum, and a higher top speed than his dribble pace
         // for a beat, so a well-timed crossover really does create daylight.
-        const burstAccel = burstOn ? (2.75 + hdlN * .95) : 1;
-        const burstSpeed = burstOn ? (1.18 + hdlN * .16) : 1;
-        // Turning around is what should look different between the handler
-        // and the defender: planted foot, whip the hips, go. Off the ball the
-        // same reversal is just a normal plant-and-drive.
-        const turning = dir !== 0 && p.vx * dir < 0;
-        const turnBoost = p.hasBall ? (turning ? 2.2 : 1.35) : 1;
+        const burstAccel = burstOn ? (2.75 + hdlN * .95) * DRIBBLE_BUFF : 1;
+        const burstSpeed = burstOn ? (1.18 + hdlN * .16) * DRIBBLE_BUFF : 1;
 
         // movement: SPEED stat drives court velocity with a big, readable gap
         // between burners (spd 99) and big men. Court position is irrelevant
         // — the only situational cost is possession: whoever holds the ball
         // carries an extra body and moves visibly slower, except during the
-        // crossover burst, where he gets to run at full pace for that beat.
-        const carry = (p.hasBall && burstOn) ? 1.04 : (p.hasBall ? 0.90 : 1);
+        // attacking burst, where he gets to run at full pace for that beat.
+        const carry = (p.hasBall && burstOn) ? 1.12 : (p.hasBall ? 0.90 : 1);
         const maxSpd = (150 + p.data.attrs.spd * 3.1) *
                        carry * (p.onFire ? C.FIRE_SPEED : 1) *
                        (isAI ? this.aiCfg().speed : 1);
-        const accel = (p.grounded ? (2200 + p.data.attrs.spd * 4.5) : 1200) * turnBoost;
+        const accel = p.grounded ? (2200 + p.data.attrs.spd * 4.5) : 1200;
         if (p.dunk){
           this.updateDunk(p, dt);
         } else {
@@ -631,10 +639,8 @@
               this.popup(line, p.x, C.FLOOR_Y - p.z - 214, '#9fe8ff', 22, 1.0);
               AB.Audio.roar(.22, this.pan(p.x));
               this.addShake(2.5);
-              // He has to plant and recover before he can mirror again. This
-              // is the separation the move is supposed to buy.
-              opp.lockT = Math.max(opp.lockT, .14 + hdlN * .16);
-              opp.vx *= .4;
+              // Beating a defender is recognized, but nobody gets stunned or
+              // frozen — the separation comes purely from the speed burst.
             }
           }
         }
@@ -751,14 +757,14 @@
         forcedShot: .28,
         pullUp: .25,
         useJumper: true,
-        steal: .35,
-        stealGap: 1.5,
+        steal: .42,
+        stealGap: 1.35,
         block: .30,
         lead: .10,
         mistakes: .05,
         patience: 3.4,       // how long it will probe before forcing a look
         feint: .12,          // how often it fakes a drive to bait a reach
-        cross: .20           // how often it sells a crossover before driving
+        cross: .26           // how often it sells a crossover before driving
       },
       medium: {
         label: 'MEDIUM',
@@ -771,19 +777,19 @@
         forcedShot: .34,
         pullUp: .62,
         useJumper: true,
-        steal: .62,
-        stealGap: 1.0,
+        steal: .75,
+        stealGap: .85,
         block: .58,
         lead: .18,
         mistakes: .012,
         patience: 2.6,
         feint: .28,
-        cross: .54
+        cross: .62
       },
       hard: {
         label: 'HARD',
         react: .045,         // reads the play almost every frame
-        speed: 1.07,
+        speed: 1.10,
         standoff: 78,        // lives on your hip, goal-side
         shootRange: 470,     // pulls up from midrange and three
         openGap: 135,
@@ -791,14 +797,14 @@
         forcedShot: .42,
         pullUp: .82,
         useJumper: true,
-        steal: .70,
-        stealGap: .82,
+        steal: 1.05,         // attacks the ball whenever it is genuinely in reach
+        stealGap: .55,
         block: .78,
         lead: .26,
         mistakes: .003,
-        patience: 2.0,
+        patience: 1.7,
         feint: .42,
-        cross: .76
+        cross: .92
       }
     },
 
@@ -846,7 +852,13 @@
       if (ai.crossT > 0){
         ai.crossT = Math.max(0, ai.crossT - dt);
         ai.dir = ai.crossDir;
-        if (ai.crossT <= 0) ai.driveT = .70 + cfg.cross * .45;
+        if (ai.crossT <= 0){
+          ai.driveT = .62 + cfg.cross * .45;
+          // The cut back toward the rim is a real direction change too, so
+          // let it fire a fresh burst. Without this the CPU faked one way,
+          // then jogged straight back into the defender.
+          p.burstCd = 0;
+        }
         return;
       }
       if (ai.driveT > 0){
@@ -903,8 +915,8 @@
         if (!desperate && goalSide && oppDist < reach + 100 && ai.crossCd <= 0 &&
             Math.random() < cfg.cross){
           ai.crossDir = -U.sign(atkRim - p.x) || -p.attackDir;
-          ai.crossT = .26;
-          ai.crossCd = .95 - cfg.cross * .35;
+          ai.crossT = .18 + (1 - cfg.cross) * .12;
+          ai.crossCd = .95 - cfg.cross * .55;
           ai.driveT = 0;
           ai.dir = ai.crossDir;
           return;
@@ -914,7 +926,7 @@
         //    contested = gather, get to a comfortable spot, then rise. The
         //    old behaviour fired a shot roll every frame, which effectively
         //    turned the CPU into a dunk-only robot. This is a real decision.
-        if (inRange && dist > dunkR * .86){
+        if (inRange && dist > dunkR * .86 && p.shotLockT <= 0){
           const goodLook = open || (comfortable && ai.hold > cfg.patience * .42);
           if (goodLook){
             if (cfg.useJumper && oppDist < 175 && p.grounded && Math.random() < cfg.pullUp){
@@ -929,7 +941,7 @@
         }
 
         // 2) Dunk only when the runway is actually there.
-        if (canDunk && !walled && (open || Math.random() < cfg.dunkBias)){
+        if (canDunk && !walled && p.shotLockT <= 0 && (open || Math.random() < cfg.dunkBias)){
           ai.act = true;
           ai.dir = 0;
           return;
@@ -942,8 +954,8 @@
         if (!desperate && goalSide && oppDist < reach + 42 && !locked){
           if (ai.crossCd <= 0 && Math.random() < cfg.cross * .9){
             ai.crossDir = -U.sign(atkRim - p.x) || -p.attackDir;
-            ai.crossT = .26;
-            ai.crossCd = .95 - cfg.cross * .35;
+            ai.crossT = .18 + (1 - cfg.cross) * .12;
+            ai.crossCd = .95 - cfg.cross * .55;
             ai.driveT = 0;
             ai.dir = ai.crossDir;
             return;
@@ -997,18 +1009,23 @@
       }
 
       // On-ball pressure. A clean steal is deterministic in this game, so the
-      // AI must pick its spots: it rakes when the ball is genuinely exposed,
-      // and applies a little base pressure when the handler is already inside
-      // its reach. That keeps it a defender, not a vacuum cleaner.
-      if (ai.stealCd <= 0 && gap < 96){
-        const inReach = gap < this.stealReach(p) * .92;
-        const exposed = (inReach ? .24 : 0) +
-                        (handler.charging ? .55 : 0) +
-                        (handler.state === 'dunk' ? .80 : 0) +
-                        (handler.state === 'release' ? .35 : 0) +
-                        ((handler.vx || 0) * U.sign(p.x - handler.x) > 60 ? .18 : 0);
-        if (exposed > 0 && Math.random() < cfg.steal * exposed) ai.act = true;
-        ai.stealCd = cfg.stealGap;
+      // defender has to actually reach when the handler is in front of him.
+      // Hard attacks the ball every time it is genuinely in range; lower
+      // levels still pick their spots so they are not a vacuum cleaner.
+      if (ai.stealCd <= 0){
+        const reach = this.stealReach(p);
+        const inReach = gap <= reach * 1.05;
+        if (inReach || gap < 96){
+          const exposed = (inReach ? .52 : 0) +
+                          (handler.charging ? .50 : 0) +
+                          (handler.state === 'dunk' ? .85 : 0) +
+                          (handler.state === 'release' ? .45 : 0) +
+                          (handler.lockT > 0 ? .45 : 0) +
+                          ((handler.vx || 0) * U.sign(p.x - handler.x) > 45 ? .24 : 0) +
+                          (handler.graceT > 0 ? -.55 : 0);
+          if (exposed > 0 && Math.random() < Math.min(.96, cfg.steal * exposed)) ai.act = true;
+          ai.stealCd = cfg.stealGap;
+        }
       }
     },
 
@@ -1082,6 +1099,9 @@
       if (p.stumbleT > 0 || p.landT > 0 || p.lockT > 0) return;
       if (p.hasBall){
         if (p.dunk) return;
+        // Post-steal settle: the handler cannot immediately rise into a shot
+        // or dunk. Movement and the crossover burst stay available.
+        if (p.shotLockT > 0) return;
         // Check dunk range: if grounded and near rim
         if (p.grounded && this.distToRim(p) < this.dunkDist(p)){
           this.startDunk(p);
@@ -1353,6 +1373,7 @@
         def.stumbleT = 0;
         def.landT = 0;
         def.graceT = 0.45;
+        def.shotLockT = C.STEAL_SHOOT_CD;
         def.dribblePhase = 0;
         def.pickupLock = 0;
         def.state = 'steal';

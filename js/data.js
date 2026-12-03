@@ -37,6 +37,11 @@
     AIR_SCORE: 0.13,
     AIR_CONCEDED: 0.23,
     AIR_STEAL: 0.12,
+
+    /* After a steal the new handler must settle the ball before he can rise
+       into a shot or dunk. This stops the "strip then instantly launch"
+       shoot-spam that made steals feel like a free bucket. */
+    STEAL_SHOOT_CD: 0.55,
     FIRE_TIME: 15,
     FIRE_SPEED: 1.30,
     FIRE_ACC: 1.20,      // +20% shot accuracy while on fire (never a guaranteed make)
