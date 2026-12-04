@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#05070c">
 <title>AIRBALL — 2 Player Basketball</title>
 <meta name="description" content="AIRBALL — a fast, physical 1v1 arcade basketball game. Pick a legend, break ankles, throw it down.">
-<link rel="stylesheet" href="css/main.css?v=20261202_fix10">
-<link rel="stylesheet" href="css/theme.css?v=20261202_fix10">
+<link rel="stylesheet" href="css/main.css?v=20261204_fix13">
+<link rel="stylesheet" href="css/theme.css?v=20261204_fix13">
 </head>
 <body>
 
@@ -169,12 +169,22 @@
         <p class="tagline">TEN LEGENDS. ONE COURT. <b>NO MERCY.</b></p>
 
         <div class="menu">
-          <button class="btn btn-primary" id="btn-play">
-            <span class="btn-shine"></span>
-            <svg class="btn-ico"><use href="#i-play"/></svg>
-            <span class="btn-label">PLAY NOW</span>
-            <span class="btn-sub">1V1 OR VS CPU</span>
-          </button>
+          <div class="home-modes">
+            <button class="mode-card home-mode-card" id="home-local">
+              <span class="mc-glow"></span>
+              <span class="mc-kicker">TWO PLAYERS · ONE SCREEN</span>
+              <span class="mc-title">1 V 1 <b>LOCAL</b></span>
+              <span class="mc-keys"><em>P1</em> A D W F <i></i> <em>P2</em> ← → ↑ L</span>
+              <span class="mc-go">SELECT LEGENDS →</span>
+            </button>
+            <button class="mode-card home-mode-card" id="home-ai">
+              <span class="mc-glow"></span>
+              <span class="mc-kicker">SOLO · FOUR LEVELS</span>
+              <span class="mc-title">1 VS <b>CPU</b></span>
+              <span class="mc-keys"><em>P1</em> A D W F <i></i> <em>CPU</em> READS THE PLAY</span>
+              <span class="mc-go">PICK A LEVEL →</span>
+            </button>
+          </div>
           <div class="menu-row">
             <button class="btn btn-ghost" id="btn-how">
               <svg class="btn-ico-sm"><use href="#i-shield"/></svg> HOW TO PLAY
@@ -232,7 +242,7 @@
         <div class="roster-wrap">
           <div class="turn-indicator" id="turn-indicator">
             <span class="turn-dot"></span>
-            <span class="turn-text" id="turn-text">STEP 1: PLAYER 1 — SELECT & CONFIRM</span>
+            <span class="turn-text" id="turn-text">PLAYER 1 — SELECT & CONFIRM</span>
           </div>
           <div class="roster-grid" id="roster-grid"></div>
           <div class="roster-hint" id="roster-hint">
@@ -257,69 +267,47 @@
       </div>
     </section>
 
-    <!-- ===================== MODE SELECT ===================== -->
+    <!-- ===================== CPU LEVEL ===================== -->
     <section id="screen-mode" class="screen mode is-hidden">
       <div class="select-shade"></div>
       <div class="select-head">
         <button class="back-btn" id="mode-back"><svg><use href="#i-arrow"/></svg> BACK</button>
         <div class="select-title">
-          <span class="eyebrow-mini">SET UP THE MATCH</span>
-          <h2>CHOOSE YOUR <b>MODE</b></h2>
-        </div>
-        <div class="select-status">
-          <div class="sel-pill p1"><span>STEP 1</span><b>MODE</b></div>
-          <div class="vs-mini">→</div>
-          <div class="sel-pill p2"><span>STEP 2</span><b>LEGENDS</b></div>
-          <div class="vs-mini">→</div>
-          <div class="sel-pill p2"><span>STEP 3</span><b>COURT</b></div>
+          <span class="eyebrow-mini">1 VS CPU</span>
+          <h2>CHOOSE YOUR <b>DIFFICULTY</b></h2>
         </div>
       </div>
 
-      <div class="mode-main" id="mode-main">
-        <div class="mode-cards" id="mode-cards">
-          <button class="mode-card" id="mode-local" data-mode="local">
-            <span class="mc-glow"></span>
-            <span class="mc-kicker">TWO PLAYERS · ONE SCREEN</span>
-            <span class="mc-title">1 V 1 <b>LOCAL</b></span>
-            <span class="mc-desc">Both legends on the same keyboard. Pick your matchup and settle it.</span>
-            <span class="mc-keys"><em>P1</em> A D W F <i></i> <em>P2</em> ← → ↑ L</span>
-            <span class="mc-go">SELECT LEGENDS →</span>
-          </button>
-
-          <button class="mode-card" id="mode-ai" data-mode="ai">
-            <span class="mc-glow"></span>
-            <span class="mc-kicker">SOLO · THREE LEVELS</span>
-            <span class="mc-title">1 VS <b>CPU</b></span>
-            <span class="mc-desc">Take on the AI. Real shot selection, hands-up defense, no mercy on Hard.</span>
-            <span class="mc-keys"><em>P1</em> A D W F <i></i> <em>CPU</em> READS THE PLAY</span>
-            <span class="mc-go">PICK A LEVEL →</span>
-          </button>
-        </div>
-
-        <div class="mode-levels is-hidden" id="mode-levels">
+      <div class="mode-main levels" id="mode-main">
+        <div class="mode-levels" id="mode-levels">
           <div class="ml-head">
-            <span class="mc-kicker">1 VS CPU · STEP 2 OF 3</span>
+            <span class="mc-kicker">SOLO · FOUR LEVELS</span>
             <h3>HOW TOUGH IS THE <b>CPU?</b></h3>
             <p>Pick a level and the legend screen opens right away.</p>
           </div>
           <div class="ml-cards" id="mode-diff-seg">
             <button type="button" class="level-card" data-diff="easy">
               <span class="lc-top"><em>01</em><b>EASY</b></span>
-              <span class="lc-desc">Still a real opponent — hits open shots, chases loose balls, no cheap steals.</span>
+              <span class="lc-desc">Hits open shots and chases loose balls.</span>
               <span class="lc-go">PLAY EASY →</span>
             </button>
             <button type="button" class="level-card" data-diff="medium">
               <span class="lc-top"><em>02</em><b>MEDIUM</b></span>
-              <span class="lc-desc">Smart help defense, pull-up jumpers, punishes lazy dribbles and open lanes.</span>
+              <span class="lc-desc">Smart defense, pull-up jumpers, punishes lazy dribbles.</span>
               <span class="lc-go">PLAY MEDIUM →</span>
             </button>
             <button type="button" class="level-card" data-diff="hard">
               <span class="lc-top"><em>03</em><b>HARD</b></span>
-              <span class="lc-desc">Lockdown. Crowds you at the rim, jumps the release, takes the ball away.</span>
+              <span class="lc-desc">Lockdown. Crowds the rim, jumps the release, takes the ball away.</span>
               <span class="lc-go">PLAY HARD →</span>
             </button>
+            <button type="button" class="level-card" data-diff="legend">
+              <span class="lc-top"><em>04</em><b>LEGEND</b></span>
+              <span class="lc-desc">The most intelligent bot in the game. Reads you, adapts, never lets go.</span>
+              <span class="lc-go">FACE THE LEGEND →</span>
+            </button>
           </div>
-          <span class="ml-hint"><button type="button" class="ml-back" id="mode-levels-back">← CHANGE MODE</button></span>
+          <span class="ml-hint"><button type="button" class="ml-back" id="mode-levels-back">← BACK TO HOME</button></span>
         </div>
       </div>
     </section>
@@ -330,7 +318,7 @@
       <div class="select-head">
         <button class="back-btn" id="court-back"><svg><use href="#i-arrow"/></svg> BACK</button>
         <div class="select-title">
-          <span class="eyebrow-mini">STEP 3 · LAST LOOK</span>
+          <span class="eyebrow-mini">LAST LOOK</span>
           <h2>PICK YOUR <b>COURT</b></h2>
         </div>
         <div class="select-status">
@@ -373,16 +361,16 @@
   </div>
 </div>
 
-<script src="js/utils.js?v=20261202_fix10"></script>
-<script src="js/data.js?v=20261202_fix10"></script>
-<script src="js/audio.js?v=20261202_fix10"></script>
-<script src="js/stadiums.js?v=20261202_fix10"></script>
-<script src="js/art.js?v=20261202_fix10"></script>
-<script src="js/face.js?v=20261202_fix10"></script>
-<script src="js/players.js?v=20261202_fix10"></script>
-<script src="js/engine.js?v=20261202_fix10"></script>
-<script src="js/render.js?v=20261202_fix10"></script>
-<script src="js/ui.js?v=20261202_fix10"></script>
-<script src="js/main.js?v=20261202_fix10"></script>
+<script src="js/utils.js?v=20261204_fix13"></script>
+<script src="js/data.js?v=20261204_fix13"></script>
+<script src="js/audio.js?v=20261204_fix13"></script>
+<script src="js/stadiums.js?v=20261204_fix13"></script>
+<script src="js/art.js?v=20261204_fix13"></script>
+<script src="js/face.js?v=20261204_fix13"></script>
+<script src="js/players.js?v=20261204_fix13"></script>
+<script src="js/engine.js?v=20261204_fix13"></script>
+<script src="js/render.js?v=20261204_fix13"></script>
+<script src="js/ui.js?v=20261204_fix13"></script>
+<script src="js/main.js?v=20261204_fix13"></script>
 </body>
 </html>

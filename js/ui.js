@@ -34,7 +34,7 @@
     howFrom: 'home',
     cards: null,
     mode: 'local',   // 'local' | 'ai'
-    diff: 'medium',  // 'easy' | 'medium' | 'hard'
+    diff: 'medium',  // 'easy' | 'medium' | 'hard' | 'legend'
     arena: 'maple',
     courtCards: null,
     // the last legend a human picked for P2, so a detour through 1vCPU
@@ -42,7 +42,7 @@
     humanPick2: Math.max(0, ROSTER.findIndex(d => d.id === AB.DEFAULT_P2))
   };
 
-  const DIFF_LABEL = { easy: 'EASY', medium: 'MEDIUM', hard: 'HARD' };
+  const DIFF_LABEL = { easy: 'EASY', medium: 'MEDIUM', hard: 'HARD', legend: 'LEGEND' };
   const cache = new Map();
   const KINDS = {
     card:   { w: 440, h: 520, opt: { bg: false } },
@@ -201,9 +201,15 @@
   function aiLegend(){
     const order = ROSTER.map((d, i) => ({ d, i })).sort((a, b) => a.d.ovr - b.d.ovr);
     const pos = S.diff === 'easy' ? 1
-      : (S.diff === 'hard' ? order.length - 1 : Math.floor(order.length / 2));
+      : (S.diff === 'legend' ? order.length - 1
+        : (S.diff === 'hard' ? order.length - 2 : Math.floor(order.length / 2)));
     let pick = order[U.clamp(pos, 0, order.length - 1)];
-    if (pick.i === S.pick[0]) pick = order.find(o => o.i !== S.pick[0]) || pick;
+    if (pick.i === S.pick[0]){
+      // Use the next-best card rather than dropping the CPU to the worst
+      // overall just because the human already took its first choice.
+      const alt = order[pos - 1] || order[pos + 1] || pick;
+      pick = alt.i !== S.pick[0] ? alt : (order.find(o => o.i !== S.pick[0]) || pick);
+    }
     return pick.i;
   }
 
@@ -217,27 +223,8 @@
   function chooseMode(m){
     AB.Audio.lock();
     setMode(m);
-    if (m === 'ai') openLevels();
+    if (m === 'ai') showMode();
     else showSelect();
-  }
-
-  function openLevels(){
-    const main = $('mode-main'), lv = $('mode-levels');
-    if (main) main.classList.add('levels');
-    if (lv) lv.classList.remove('is-hidden');
-    AB.Audio.ui();
-  }
-
-  function closeLevels(){
-    const main = $('mode-main'), lv = $('mode-levels');
-    if (main) main.classList.remove('levels');
-    if (lv) lv.classList.add('is-hidden');
-    AB.Audio.uiBack();
-  }
-
-  function levelsOpen(){
-    const lv = $('mode-levels');
-    return !!lv && !lv.classList.contains('is-hidden');
   }
 
   /* Picking a level locks the mode and moves to the legends. */
@@ -373,8 +360,8 @@
     if (tText){
       if (S.step === 1) tText.textContent = cpu
         ? 'PICK YOUR LEGEND — CPU ' + DIFF_LABEL[S.diff] + ' IS READY'
-        : 'STEP 1: PLAYER 1 — PREVIEW & CONFIRM (F)';
-      else if (S.step === 2) tText.textContent = 'STEP 2: PLAYER 2 — PREVIEW & CONFIRM (L)';
+        : 'PLAYER 1 — PREVIEW & CONFIRM (F)';
+      else if (S.step === 2) tText.textContent = 'PLAYER 2 — PREVIEW & CONFIRM (L)';
       else tText.textContent = cpu
         ? 'MATCH READY — CPU ' + DIFF_LABEL[S.diff] + ' · ' + (AB.Stadiums 
             ? AB.Stadiums.byId(S.arena).name : '')
@@ -581,6 +568,9 @@
   function showMode(){
     ensureBuilt();
     resetStart();
+    // This screen is now the CPU-only difficulty picker. Deep links and the
+    // old mode button both land here, so make sure the mode is set correctly.
+    if (S.mode !== 'ai') setMode('ai');
     S.screen = 'mode';
     S.hudOn = false;
     closeOverlay();
@@ -588,8 +578,8 @@
     $('screen-mode').classList.remove('is-hidden');
     $('hud').classList.add('is-hidden');
     const main = $('mode-main'), lv = $('mode-levels');
-    if (main) main.classList.remove('levels');
-    if (lv) lv.classList.add('is-hidden');
+    if (main) main.classList.add('levels');
+    if (lv) lv.classList.remove('is-hidden');
     AB.Audio.ui();
   }
 
@@ -968,16 +958,13 @@
 
   function howItems(){
     return [
-      { k: ['A', 'D', '←', '→'], full: false, t: '<b>MOVE.</b> P1 uses A / D, P2 uses Arrow keys. Players pass cleanly through each other with zero body collisions.' },
-      { k: ['W', '↑'], t: '<b>JUMP & JUMP SHOT.</b> Jump with W / ↑. Rising before you release helps you shoot over a contest and over a closing defender.' },
-      { k: ['F', 'L'], hot: 0, t: '<b>SHOT ACCURACY.</b> Every shot is a real roll: SHT rating, distance and the defender\'s contest decide it. Every athlete shoots to his own rating — Curry is lethal, Shaq is not a shooter. Balls can swish, rattle in, brick off the glass or rim, or come up an airball.' },
-      { k: ['F', 'L'], hot: 0, t: '<b>SLAM DUNK.</b> Drive inside the paint and press action to unleash a high-flying 5-phase rim-rocking jam! DNK rating sets how far out you can take off.' },
-      { k: ['F', 'L'], hot: 0, t: '<b>STEAL (ANTI-SPAM).</b> Chip at the ball when you are within reach — no dice roll, it is pure distance plus your DEF rating. High DEF players reach further. A whiff locks your keyboard for <b>0.8s</b> while you recover. After a clean steal you must settle the ball for <b>0.55s</b> before you can shoot or dunk.' },
-      { k: ['F', 'L'], hot: 0, t: '<b>BLOCK.</b> Jump high as the shooter rises and press action near the release point to swat the ball away. Your <b>DEF</b> rating sets your block radius — big, high-DEF defenders cover far more air.' },
-      { k: ['3', '2'], full: true, t: '<b>SCORING & BUZZER BEATERS.</b> 3 for deep treys, 2 inside. A shot released before the horn still counts if it drops through the hoop.' },
-      { k: ['A', 'D'], full: true, t: '<b>ATTACKING BURST.</b> Drive toward your basket with a defender close and goal-side to explode into a short acceleration burst. It fires when you start the drive — from a standstill, a turn, or a crossover — so use it to blow past a set defender. Dribbling in open space or reversing away no longer gives a boost. Every clean drive past your defender is counted in the final stats.' },
-      { k: ['SPD', 'SHT', 'DEF'], full: true, t: '<b>STATS MATTER.</b> SPD makes you faster, SHT sets your shot percentage, DEF lengthens your steal reach <i>and</i> your block radius, DNK adds dunk range and lift, and HANDLING powers the crossover burst. Same controls, different athletes.' },
-      { k: ['🔥'], full: true, t: '<b>AIR METER.</b> Scoring, getting scored on and clean steals all charge the air bar at the bottom of the screen — conceding charges it fastest. Fill it and your legend catches fire: a speed boost, a <b>+20% shot accuracy</b> boost and a wider block radius for <b>15 seconds</b> of game clock. It is a real advantage, not a guaranteed bucket. The bar burns down while it runs; dead balls, breaks and pauses freeze it.' }
+      { k: ['A', 'D', '←', '→'], full: false, t: '<b>MOVE.</b> P1 uses A / D. P2 uses ← / →.' },
+      { k: ['W', '↑'], full: false, t: '<b>JUMP.</b> Rise for jump shots and blocks.' },
+      { k: ['F', 'L'], hot: 0, full: true, t: '<b>ACTION.</b> With the ball: shoot or dunk. Without it: steal on the ground, block in the air.' },
+      { k: ['2', '3'], full: false, t: '<b>SCORE.</b> 2 inside the arc, 3 beyond it.' },
+      { k: ['DUNK'], full: false, t: '<b>DUNK.</b> Drive close to the rim and press F / L.' },
+      { k: ['BLOCK'], full: true, t: '<b>BLOCKING.</b> Press action on the ground to snatch the ball. Jump and press action to block a shot or stop a dunk.' },
+      { k: ['🔥'], full: true, t: '<b>AIR METER.</b> Fills as you score, defend and steal. Full bar = FIRE boost.' }
     ].map(it => `
       <div class="how-item${it.full ? ' full' : ''}">
         <div class="k">${it.k.map((x, i) => `<b class="${it.hot === i ? 'hot' : ''}">${x}</b>`).join('')}</div>
@@ -990,9 +977,10 @@
     S.screen = 'how';
     S.howFrom = from || 'home';
     openOverlay(`
+      <button type="button" class="modal-x" data-act="how-close" aria-label="Close how to play">×</button>
       <div class="modal-kicker">HOW TO PLAY</div>
       <h3>OWN THE <b>COURT</b></h3>
-      <p class="modal-sub">Two players, one screen, no fouls. Everything runs through a single action key.</p>
+      <p class="modal-sub">P1: A D W F · P2: ← → ↑ L. One action key does it all.</p>
       <div class="how-grid">${howItems()}</div>
       <div class="modal-actions">
         <button class="btn-solid" data-act="how-close">GOT IT</button>
@@ -1163,23 +1151,14 @@
       onSelectKey(e);
     } else if (S.screen === 'mode'){
       if (e.code === 'Escape'){
-        if (levelsOpen()) closeLevels();
-        else { AB.Audio.uiBack(); showHome(); }
-      } else if (levelsOpen()){
-        if (/^(Key[123]|Digit[123]|Numpad[123])$/.test(e.code)){
-          const n = +e.code.replace(/\D/g, '');
-          pickLevel(['easy', 'medium', 'hard'][n - 1] || 'medium');
-        } else if (e.code === 'Enter' || e.code === 'NumpadEnter'){
-          e.preventDefault();
-          pickLevel(S.diff);
-        }
-      } else if (e.code === 'KeyA' || e.code === 'ArrowLeft'){
-        chooseMode('local');
-      } else if (e.code === 'KeyD' || e.code === 'ArrowRight'){
-        chooseMode('ai');
-      } else if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space'){
+        AB.Audio.uiBack();
+        showHome();
+      } else if (/^(Key[1234]|Digit[1234]|Numpad[1234])$/.test(e.code)){
+        const n = +e.code.replace(/\D/g, '');
+        pickLevel(['easy', 'medium', 'hard', 'legend'][n - 1] || 'medium');
+      } else if (e.code === 'Enter' || e.code === 'NumpadEnter'){
         e.preventDefault();
-        chooseMode('local');
+        pickLevel(S.diff);
       }
     } else if (S.screen === 'court'){
       if (e.code === 'Escape'){
@@ -1198,10 +1177,13 @@
         moveCourt(4);
       }
     } else if (S.screen === 'home'){
-      if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space'){
+      if (e.code === 'Digit1' || e.code === 'Numpad1' || e.code === 'KeyA' || e.code === 'ArrowLeft'){
+        chooseMode('local');
+      } else if (e.code === 'Digit2' || e.code === 'Numpad2' || e.code === 'KeyD' || e.code === 'ArrowRight' || e.code === 'KeyC'){
+        chooseMode('ai');
+      } else if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space'){
         e.preventDefault();
-        AB.Audio.ui();
-        showMode();
+        chooseMode('local');
       } else if (e.code === 'KeyH'){
         showHow('home');
       } else if (e.code === 'KeyR'){
@@ -1223,7 +1205,11 @@
   function init(){
     ensureBuilt();
 
-    $('btn-play').addEventListener('click', showMode);
+    const homeLocal = $('home-local');
+    if (homeLocal) homeLocal.addEventListener('click', () => { AB.Audio.unlock(); chooseMode('local'); });
+    const homeAi = $('home-ai');
+    if (homeAi) homeAi.addEventListener('click', () => { AB.Audio.unlock(); chooseMode('ai'); });
+
     $('confirm-p1').addEventListener('click', () => {
       AB.Audio.unlock();
       if (S.step === 1) confirmP1();
@@ -1233,11 +1219,9 @@
       AB.Audio.unlock();
       if (S.step === 2) confirmP2();
     });
-    $('mode-local').addEventListener('click', () => { AB.Audio.unlock(); chooseMode('local'); });
-    $('mode-ai').addEventListener('click', () => { AB.Audio.unlock(); chooseMode('ai'); });
     $('mode-back').addEventListener('click', () => { AB.Audio.uiBack(); showHome(); });
     const levelsBack = $('mode-levels-back');
-    if (levelsBack) levelsBack.addEventListener('click', closeLevels);
+    if (levelsBack) levelsBack.addEventListener('click', () => { AB.Audio.uiBack(); showHome(); });
     const diffSeg = $('mode-diff-seg');
     if (diffSeg){
       diffSeg.addEventListener('click', e => {
@@ -1262,7 +1246,7 @@
 
     $('btn-how').addEventListener('click', () => showHow('home'));
     $('btn-roster').addEventListener('click', showRoster);
-    $('sel-back').addEventListener('click', () => { AB.Audio.uiBack(); showMode(); });
+    $('sel-back').addEventListener('click', () => { AB.Audio.uiBack(); showHome(); });
     $('home-sound').addEventListener('click', toggleSound);
     $('btn-sound').addEventListener('click', toggleSound);
     $('home-full').addEventListener('click', toggleFullscreen);

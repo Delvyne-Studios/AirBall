@@ -450,10 +450,10 @@
     }
 
     if (this.phase === 'break'){
-      const k = 1 - U.clamp(this.breakT / 4.2, 0, 1);
-      const inA = U.clamp(k * 4, 0, 1);
-      const outA = U.clamp(this.breakT / .7, 0, 1);
-      const a = Math.min(inA, outA);
+      // Appear instantly the moment the horn sounds — no dead air, no fade-in
+      // that makes the game look frozen while the clock has already hit zero.
+      const outA = U.clamp(this.breakT / .45, 0, 1);
+      const a = outA;
       const qLabel = this.quarter <= 4 ? 'END OF Q' + this.quarter : 'END OF OVERTIME';
       ctx.save();
       ctx.globalAlpha = a;

@@ -576,3 +576,116 @@ body{
 #hud .air-hud.on-fire .ah-name{color:#ffe6a8;text-shadow:0 0 16px rgba(255,150,40,.55);}
 #hud .air-hud.on-fire{border-color:rgba(255,180,70,.6);}
 
+
+/* ============================================================
+   READABILITY + HOME MODE CARDS + LEGEND
+   ============================================================ */
+
+/* ---------- home: the two mode cards replace the old play button ---------- */
+.home-modes{
+  display:flex;align-items:stretch;justify-content:center;gap:18px;
+}
+.home-modes .home-mode-card{
+  width:min(390px,38vw);min-height:228px;padding:22px 24px 18px;
+}
+.home-modes .mc-title{font-size:42px;}
+.home-modes .mc-keys{font-size:11px;}
+
+/* ---------- CPU levels: four cards, Legend gets its own shine ---------- */
+.ml-cards{grid-template-columns:repeat(4,1fr);}
+.level-card[data-diff="legend"]{
+  border-color:rgba(255,232,166,.7);
+  background:
+    radial-gradient(120% 90% at 50% 0%,rgba(255,214,112,.22),transparent 64%),
+    linear-gradient(180deg,rgba(40,32,14,.98),rgba(12,10,5,.99));
+  box-shadow:0 24px 56px rgba(0,0,0,.62),0 0 34px rgba(255,190,70,.18),inset 0 1px 0 rgba(255,244,210,.18);
+}
+.level-card[data-diff="legend"]:hover{
+  border-color:#ffe8a6;
+  box-shadow:0 30px 68px rgba(0,0,0,.68),0 0 42px rgba(255,190,70,.3),inset 0 1px 0 rgba(255,244,210,.22);
+}
+.level-card[data-diff="legend"] .lc-top b{
+  background:linear-gradient(180deg,#fffdf4,#ffe8a6 45%,#f2a93b 78%,#b86a10);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+}
+.level-card[data-diff="legend"] .lc-go{color:#ffe8a6;}
+
+/* ---------- how-to modal: readable, scrollable, always closable ---------- */
+.modal{
+  max-height:86vh;overflow-y:auto;overscroll-behavior:contain;
+  scrollbar-width:thin;scrollbar-color:rgba(255,214,120,.35) transparent;
+}
+.modal::-webkit-scrollbar{width:9px;}
+.modal::-webkit-scrollbar-thumb{background:rgba(255,214,120,.35);border-radius:9px;}
+.modal-x{
+  position:absolute;top:12px;right:12px;z-index:3;
+  width:44px;height:44px;border-radius:50%;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--font-display);font-size:29px;line-height:1;font-weight:700;
+  color:#fff3d4;background:rgba(18,24,34,.92);
+  border:1px solid rgba(255,214,120,.55);
+  box-shadow:0 6px 18px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.14);
+  transition:transform .14s,background .14s,border-color .14s;
+}
+.modal-x:hover{transform:scale(1.07);background:rgba(255,170,50,.2);border-color:#ffe8a6;}
+.how-grid{gap:12px;margin-top:18px;}
+.how-item{padding:14px 15px;}
+.how-item .k b{min-width:26px;height:26px;font-size:12px;}
+.how-item p{font-size:14px;line-height:1.5;}
+
+/* ---------- small labels: one size up everywhere ---------- */
+.brand-small{font-size:12px;}
+.brand-small i{font-size:10px;}
+.eyebrow span:not(.line){font-size:11.5px;}
+.tagline{font-size:21px;}
+.btn-ghost{font-size:13px;}
+.home-meta{font-size:11px;}
+.disclaimer{font-size:10px;}
+.eyebrow-mini{font-size:11px;}
+.sel-pill span{font-size:10px;}
+.sel-pill b{font-size:12px;}
+.fc-tag{font-size:11px;}
+.fc-lock{font-size:10px;}
+.fc-meta{font-size:11px;}
+.fc-nick{font-size:14px;}
+.stat-row span{font-size:10px;}
+.stat-row b{font-size:13px;}
+.roster-hint{font-size:11px;}
+.modal-kicker{font-size:11px;}
+.modal-sub{font-size:14px;}
+.btn-line{font-size:12px;}
+.fs-name{font-size:12px;}
+.qb-cell span{font-size:10px;}
+.qb-cell b{font-size:17px;}
+.result-team h4 em{font-size:10px;}
+.result-note{font-size:10px;}
+.roster-row p span{font-size:10px;}
+.control-strip{font-size:12px;}
+.sb-teamline{font-size:12px;}
+.sb-sub{font-size:12px;}
+.ah-tag{font-size:10px;}
+.ah-state{font-size:10px;}
+.ah-foot{font-size:10px;}
+.ah-pct{font-size:14px;}
+.ah-fire{font-size:12px;}
+.mc-kicker{font-size:11px;}
+.mc-keys{font-size:11px;}
+.mc-go{font-size:13px;}
+.ml-head p{font-size:14px;}
+.lc-top em{font-size:11px;}
+.lc-desc{font-size:14px;}
+.lc-go{font-size:12px;}
+.ml-back{font-size:12px;}
+.cc-info b{font-size:13px;}
+.cc-info em{font-size:11px;}
+.cp-kicker{font-size:11px;}
+.court-pick span:last-child{font-size:12px;}
+.court-go .btn-sub{font-size:10px;}
+.btn-sub{font-size:11px;}
+.hr-card span{font-size:12px;}
+.rc-soon b{font-size:10px;}
+.rc-soon span{font-size:8px;}
+.rc-ovr span{font-size:8px;}
+.rc-badge{font-size:10px;}
+.winner-banner{font-size:13px;}
+.qbanner .qb-top{font-size:12px;}

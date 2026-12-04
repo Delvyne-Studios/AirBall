@@ -19,6 +19,7 @@
     score: [0, 0],
     quarter: 1,
     clock: C.QUARTER_TIME,
+    tickLast: 4,
     countdownT: 0,
     deadT: 0,
     deadNext: null,
@@ -157,6 +158,7 @@
       this.score = [0, 0];
       this.quarter = 1;
       this.clock = C.QUARTER_TIME;
+      this.tickLast = 4;
       this.particles = [];
       this.popups = [];
       this.stats = null;
@@ -208,6 +210,7 @@
       this.score = [0, 0];
       this.quarter = 1;
       this.clock = C.QUARTER_TIME;
+      this.tickLast = 4;
       this.particles = [];
       this.popups = [];
       this.flash = 0; this.shake = 0; this.slow = 0;
@@ -399,6 +402,11 @@
       }
 
       if (this.phase === 'break'){
+        // The quarter-end card is on screen from the very first frame, and a
+        // tap of either action key skips straight to the next quarter.
+        if (this.hit('KeyF') || this.hit('KeyL') || this.hit('Space') || this.hit('Enter')){
+          this.breakT = 0;
+        }
         this.breakT -= dt;
         this.updatePlayers(dt, false);
         this.updateHoopAnim(dt);
@@ -421,6 +429,7 @@
 
       if (this.phase === 'live'){
         this.clock = Math.max(0, this.clock - dt);
+        this.updateQuarterTicks();
         // Once the horn sounds, nobody gets to start a new play — we only
         // let the ball that is already in the air finish its flight.
         this.updatePlayers(dt, !this.awaitShot);
@@ -450,6 +459,21 @@
     },
 
     shakeIt(v){ this.addShake(v); },
+
+    /* Three distinct beeps ring out over the final three seconds of every
+       quarter (and overtime), with the last one pitched up before the horn. */
+    updateQuarterTicks(){
+      if (this.clock <= 0){ this.tickLast = 0; return; }
+      const sec = Math.ceil(this.clock);
+      if (this.clock > 3.0001){
+        this.tickLast = sec;
+        return;
+      }
+      if (sec >= 1 && sec !== this.tickLast){
+        this.tickLast = sec;
+        AB.Audio.beep(sec === 1);
+      }
+    },
 
     updateAttract(dt){
       this.attractT += dt;
@@ -739,7 +763,7 @@
 
     /* ============================================================
        AI OPPONENT
-       Three real profiles. Nothing is faked behind the scenes: the CPU
+       Four real profiles. Nothing is faked behind the scenes: the CPU
        uses the exact same movement, shooting, steal, dunk, block and
        jump-shot rules as a human, and the level only changes how fast
        it reads the play, how well it spaces the floor and how wisely
@@ -748,63 +772,100 @@
     AI_LEVELS: {
       easy: {
         label: 'EASY',
-        react: .28,          // still the slowest read, but no pushover
-        speed: .94,          // court speed multiplier
-        standoff: 150,       // sags off the ball on defence
+        react: .24,          // still the slowest read, but no pushover
+        speed: .96,          // slight handicap only — never a speed cheat
+        standoff: 140,       // sags off the ball on defence
         shootRange: 430,     // will hoist from deep
-        openGap: 115,
-        dunkBias: .30,
-        forcedShot: .28,
-        pullUp: .25,
+        openGap: 112,
+        dunkBias: .32,
+        forcedShot: .30,
+        pullUp: .30,
         useJumper: true,
-        steal: .42,
-        stealGap: 1.35,
-        block: .30,
-        lead: .10,
-        mistakes: .05,
-        patience: 3.4,       // how long it will probe before forcing a look
-        feint: .12,          // how often it fakes a drive to bait a reach
-        cross: .26           // how often it sells a crossover before driving
+        steal: .50,
+        stealGap: 1.15,
+        block: .38,
+        lead: .12,
+        mistakes: .035,
+        patience: 3.0,       // how long it will probe before forcing a look
+        feint: .16,          // how often it fakes a drive to bait a reach
+        cross: .34,          // how often it sells a crossover before driving
+        threeEye: .45,       // willingness to take a clean three
+        dunkSmart: .35,      // only dunks when the runway is clearly safe
+        closeout: 1.0,
+        rebound: .55
       },
       medium: {
         label: 'MEDIUM',
-        react: .10,
-        speed: 1.03,
-        standoff: 104,
-        shootRange: 400,
-        openGap: 118,
-        dunkBias: .34,       // no longer a dunk-only robot
-        forcedShot: .34,
-        pullUp: .62,
+        react: .08,
+        speed: 1.00,
+        standoff: 98,
+        shootRange: 450,
+        openGap: 108,
+        dunkBias: .42,       // no longer a dunk-only robot
+        forcedShot: .38,
+        pullUp: .70,
         useJumper: true,
-        steal: .75,
-        stealGap: .85,
-        block: .58,
-        lead: .18,
-        mistakes: .012,
-        patience: 2.6,
-        feint: .28,
-        cross: .62
+        steal: .85,
+        stealGap: .72,
+        block: .66,
+        lead: .20,
+        mistakes: .010,
+        patience: 2.3,
+        feint: .32,
+        cross: .72,
+        threeEye: .72,
+        dunkSmart: .62,
+        closeout: 1.12,
+        rebound: .78
       },
       hard: {
         label: 'HARD',
-        react: .045,         // reads the play almost every frame
-        speed: 1.10,
-        standoff: 78,        // lives on your hip, goal-side
-        shootRange: 470,     // pulls up from midrange and three
-        openGap: 135,
-        dunkBias: .28,
-        forcedShot: .42,
-        pullUp: .82,
+        react: .028,         // reads the play almost every frame
+        speed: 1.00,         // no hidden speed bonus — just better decisions
+        standoff: 72,        // lives on your hip, goal-side
+        shootRange: 500,     // hunts midrange and three
+        openGap: 118,
+        dunkBias: .54,
+        forcedShot: .50,
+        pullUp: .92,
         useJumper: true,
-        steal: 1.05,         // attacks the ball whenever it is genuinely in reach
-        stealGap: .55,
-        block: .78,
-        lead: .26,
-        mistakes: .003,
-        patience: 1.7,
-        feint: .42,
-        cross: .92
+        steal: 1.25,         // attacks the ball whenever it is genuinely in reach
+        stealGap: .42,
+        block: .94,
+        lead: .30,
+        mistakes: 0,
+        patience: 1.45,
+        feint: .52,
+        cross: 1.0,
+        threeEye: 1.0,
+        dunkSmart: .92,
+        closeout: 1.35,
+        rebound: 1.0
+      },
+      legend: {
+        label: 'LEGEND',
+        react: .008,         // reads the play every frame
+        speed: 1.00,         // never faster than the human — only smarter
+        standoff: 58,
+        shootRange: 560,
+        openGap: 132,
+        dunkBias: .68,
+        forcedShot: .62,
+        pullUp: 1.0,
+        useJumper: true,
+        steal: 1.70,         // takes every genuine chance without a stat boost
+        stealGap: .26,
+        block: 1.0,
+        lead: .40,
+        mistakes: 0,
+        patience: 1.05,
+        feint: .70,
+        cross: 1.0,
+        threeEye: 1.0,
+        dunkSmart: 1.0,
+        closeout: 1.55,
+        rebound: 1.0,
+        legend: true
       }
     },
 
@@ -816,8 +877,83 @@
         t: .18, dir: 0, jump: false, act: false,
         pendingShot: 0, stealCd: .5, jumpCd: .4, lapse: 0, hold: 0,
         crossT: 0, crossCd: 0, crossDir: 0, driveT: 0, drivePending: false,
+        hesitateT: 0, retreatT: 0, retreatDir: 0, protectCd: 0,
+        lastMove: '', moveStreak: 0,
+        // Legend only: live reads on how this opponent actually plays.
+        // Nothing here changes a stat — the CPU simply adjusts its choices.
+        intel: {
+          oppHasBallT: 0, oppHoldT: 0, driveT: 0, dirChanges: 0,
+          shots: 0, threes: 0, dunks: 0, shotHoldSum: 0,
+          oppStealTries: 0, oppJumpsDef: 0,
+          defGapSum: 0, defGapN: 0,
+          lastFga: 0, lastDunks: 0,
+          lastDir: 0, prevOppState: '',
+          prevOppGroundedOff: true, prevOppGroundedDef: true
+        },
         seed: Math.random() * 6.28
       };
+    },
+
+    /* Track the human's real tendencies over the course of the match:
+       how often he drives, shoots threes, holds the ball, reaches for
+       steals and leaves his feet. The Legend uses those reads to shade
+       his defence and pick the right shot — never to boost a rating. */
+    updateLegendIntel(p, dt, opp, handler){
+      const ai = p.ai;
+      if (!ai || !ai.intel || !opp) return;
+      const it = ai.intel;
+
+      if (handler === opp){
+        it.oppHasBallT += dt;
+        it.oppHoldT += dt;
+
+        // The rim the human is attacking is the one the AI defends.
+        const targetRim = p.attackDir > 0 ? C.RIM_L : C.RIM_R;
+        const driveDir = U.sign(targetRim - opp.x);
+        if (Math.abs(opp.vx || 0) > 36 && U.sign(opp.vx) === driveDir) it.driveT += dt;
+        const dir = U.sign(opp.vx || 0);
+        if (dir && dir !== it.lastDir) it.dirChanges++;
+        it.lastDir = dir;
+
+        // Detect a new shot/dunk from the real stat counters.
+        if (opp.stats.fga > it.lastFga){
+          const dunked = opp.state === 'dunk' ||
+                         (this.ball && this.ball.state === 'dunk') ||
+                         opp.stats.dunks > it.lastDunks;
+          if (!dunked){
+            const shotX = this.ball ? this.ball.x : opp.x;
+            const shotDist = Math.abs(shotX - targetRim);
+            it.shots++;
+            if (shotDist > C.THREE_DIST) it.threes++;
+            it.shotHoldSum += it.oppHoldT;
+          } else {
+            it.dunks++;
+          }
+          it.lastFga = opp.stats.fga;
+          it.lastDunks = opp.stats.dunks;
+          it.oppHoldT = 0;
+        }
+
+        if (!opp.grounded && it.prevOppGroundedOff) it.oppJumpsDef++;
+        it.prevOppGroundedOff = opp.grounded;
+      } else {
+        it.oppHoldT = 0;
+        it.lastDir = 0;
+        it.prevOppGroundedOff = opp.grounded;
+      }
+
+      // Reads made while the Legend has the ball: how tightly is the human
+      // defending, how often does he reach, and does he leave his feet?
+      if (p.hasBall){
+        it.defGapSum += Math.abs(opp.x - p.x);
+        it.defGapN++;
+        if (opp.state === 'steal' && it.prevOppState !== 'steal') it.oppStealTries++;
+        if (!opp.grounded && it.prevOppGroundedDef) it.oppJumpsDef++;
+        it.prevOppGroundedDef = opp.grounded;
+      } else {
+        it.prevOppGroundedDef = opp.grounded;
+      }
+      it.prevOppState = opp.state;
     },
 
     updateAIBrain(p, dt, canAct){
@@ -826,12 +962,19 @@
       const cfg = this.aiCfg();
       const b = this.ball;
       const opp = this.opponent(p);
+      const handler = this.players.find(q => q.hasBall);
+
+      // The Legend studies the human every frame. Other levels skip this.
+      if (cfg.legend) this.updateLegendIntel(p, dt, opp, handler);
+
       ai.stealCd = Math.max(0, ai.stealCd - dt);
       ai.jumpCd = Math.max(0, (ai.jumpCd || 0) - dt);
       ai.pendingShot = Math.max(0, ai.pendingShot - dt);
-      ai.crossCd = Math.max(0, (ai.crossCd || 0) - dt);
+      ai.protectCd = Math.max(0, (ai.protectCd || 0) - dt);
+      ai.hesitateT = Math.max(0, (ai.hesitateT || 0) - dt);
       ai.hold = p.hasBall ? (ai.hold || 0) + dt : 0;
       ai.act = false;
+      ai.jump = false;
 
       // A rise-and-fire is queued by jumping, then released once airborne.
       let firedPending = false;
@@ -845,20 +988,19 @@
       if (!canAct){ ai.dir = 0; return; }
       if (firedPending) return;
 
-      // ---- committed crossover -------------------------------------
+      // ---- committed change of direction ---------------------------
       // The CPU sells a hard reverse for a beat, then explodes back toward
-      // the rim. The direction flip also triggers the same burst the human
-      // gets, so a well-timed crossover really does create separation.
+      // the rim. It uses the same movement rules and burst window as a human.
       if (ai.crossT > 0){
         ai.crossT = Math.max(0, ai.crossT - dt);
         ai.dir = ai.crossDir;
-        if (ai.crossT <= 0){
-          ai.driveT = .62 + cfg.cross * .45;
-          // The cut back toward the rim is a real direction change too, so
-          // let it fire a fresh burst. Without this the CPU faked one way,
-          // then jogged straight back into the defender.
-          p.burstCd = 0;
-        }
+        if (ai.crossT <= 0) ai.driveT = .58 + cfg.cross * .42 + Math.random() * .16;
+        return;
+      }
+      if (ai.retreatT > 0){
+        ai.retreatT = Math.max(0, ai.retreatT - dt);
+        ai.dir = ai.retreatDir;
+        if (ai.retreatT <= 0) ai.driveT = .52 + cfg.cross * .34;
         return;
       }
       if (ai.driveT > 0){
@@ -867,143 +1009,216 @@
         ai.dir = Math.abs(rim - p.x) > 12 ? U.sign(rim - p.x) : 0;
         return;
       }
+      if (ai.hesitateT > 0){ ai.dir = 0; return; }
 
       if (ai.t < cfg.react) return;
       ai.t = 0;
-      ai.jump = false;
 
       const atkRim = this.ownRim(p);
       const defRim = p.attackDir > 0 ? C.RIM_L : C.RIM_R;
       const oppDist = Math.abs(opp.x - p.x);
       const dist = Math.abs(p.x - atkRim);
       const dunkR = this.dunkDist(p);
-      const handler = this.players.find(q => q.hasBall);
+
+      // Legend: turn the tracked tendencies into real decisions.
+      const it = cfg.legend ? ai.intel : null;
+      const oppThreeRate = it && it.shots >= 2 ? it.threes / it.shots : .35;
+      const oppDriveRate = it && it.oppHasBallT > 2 ? it.driveT / it.oppHasBallT : .42;
+      const oppQuickShot = it && it.shots >= 2 ? (it.shotHoldSum / it.shots) < 1.05 : false;
+      const oppReaches = it && it.defGapN > 60 ? it.oppStealTries / (it.defGapN / 60) : .2;
 
       // hesitation / spacing out
       if (ai.lapse > 0){ ai.lapse--; ai.dir = 0; return; }
       if (Math.random() < cfg.mistakes){ ai.lapse = 1; ai.dir = 0; return; }
 
-      // ---- a shot is in the air: contest it or crash the glass
+      // ---- a shot is in the air: block it or crash the glass ---------
       if (b && b.state === 'shot' && b.shooter && b.shooter !== p){
-        if (b.life < .30 && oppDist < 160 && p.grounded && Math.random() < cfg.block){
-          ai.dir = U.sign(b.x - p.x);
+        const br = this.blockReach(p);
+        const nearFlight = Math.abs(b.x - p.x) < br + 105;
+        // Jump the instant the release is close enough to touch: the same
+        // airborne contest a human gets, just read without hesitation.
+        if (p.grounded && ai.jumpCd <= 0 && b.life < .34 && nearFlight && Math.random() < cfg.block){
+          ai.jumpCd = .52;
+          ai.dir = U.sign(b.x - p.x) || p.facing;
           ai.jump = true;
+          ai.act = true;             // in-air action also rakes at the ball
           return;
         }
+        // otherwise get between the shooter and the rim / chase the rebound
         const targetRim = b.x > 800 ? C.RIM_R : C.RIM_L;
-        const spot = targetRim - U.sign(targetRim - p.x) * 62;
+        const spot = targetRim - U.sign(targetRim - p.x) * 64;
         ai.dir = Math.abs(spot - p.x) > 16 ? U.sign(spot - p.x) : 0;
-        if (p.grounded && Math.abs(b.x - p.x) < 82 && b.y > C.RIM_Y + 60 && Math.random() < cfg.block) ai.jump = true;
+        if (p.grounded && ai.jumpCd <= 0 && Math.abs(b.x - p.x) < 88 && b.y > C.RIM_Y + 40 && (b.vy || 0) > 40 && Math.random() < cfg.rebound){
+          ai.jumpCd = .5;
+          ai.jump = true;
+        }
         return;
       }
 
-      // ---- offense
+      // ---- offense ---------------------------------------------------
       if (p.hasBall){
         const reach = this.stealReach(opp);
         const goalSide = (opp.x - p.x) * p.attackDir > 0;
-        const locked = opp.lockT > 0 || opp.stumbleT > 0 || opp.landT > 0;
-        const open = oppDist > cfg.openGap;
-        const canDunk = p.grounded && dist < dunkR * .92;
-        const walled = goalSide && oppDist < 82;
+        const oppAir = !opp.grounded || opp.z > 24;
+        const oppLocked = opp.lockT > 0 || opp.stumbleT > 0 || opp.landT > 0 || opp.state === 'steal';
+        const canDunk = p.grounded && dist < dunkR * .96 && p.shotLockT <= 0;
         const inRange = dist < cfg.shootRange;
-        const comfortable = dist < cfg.shootRange * .66;
-        const desperate = ai.hold > cfg.patience + .8;
+        const three = dist > C.THREE_DIST;
+        // If the human has been reaching all game, the Legend shortens its
+        // leash and attacks before the next swipe can land.
+        const heat = cfg.legend && oppReaches > .38;
+        const desperate = ai.hold > cfg.patience + .7 || this.clock < 5 ||
+                         (heat && ai.hold > .95);
+        const danger = oppDist <= reach + 18 && !oppLocked;
+        const underPressure = oppDist < 155 && !oppLocked;
 
-        // Crossover: reverse the dribble hard to bait a reach, then burst
-        // back toward the rim. This is the CPU's main way past a set
-        // defender, so the strong levels lean on it hard.
-        if (!desperate && goalSide && oppDist < reach + 100 && ai.crossCd <= 0 &&
-            Math.random() < cfg.cross){
-          ai.crossDir = -U.sign(atkRim - p.x) || -p.attackDir;
-          ai.crossT = .18 + (1 - cfg.cross) * .12;
-          ai.crossCd = .95 - cfg.cross * .55;
-          ai.driveT = 0;
-          ai.dir = ai.crossDir;
+        // A dunk is only a good look when the defender cannot meet it at the
+        // rim. The CPU checks the same block window a human would: distance,
+        // whether the defender is goal-side, and whether he is already late
+        // (airborne, locked, or recovering from a contest).
+        const dunkSafe = canDunk && (
+          oppDist > 148 || oppAir || oppLocked || opp.blockT > 0 ||
+          (!goalSide && oppDist > 105) || Math.abs(opp.x - atkRim) > dist + 60
+        );
+        if (dunkSafe){
+          ai.act = true;
+          ai.dir = 0;
+          ai.lastMove = 'dunk';
+          return;
+        }
+        // With the clock or the possession running out, take the rim anyway.
+        if (canDunk && desperate && Math.random() < cfg.dunkBias){
+          ai.act = true;
+          ai.dir = 0;
+          ai.lastMove = 'dunk';
           return;
         }
 
-        // 1) Take a look the defence has to respect. Wide open = shoot now;
-        //    contested = gather, get to a comfortable spot, then rise. The
-        //    old behaviour fired a shot roll every frame, which effectively
-        //    turned the CPU into a dunk-only robot. This is a real decision.
-        if (inRange && dist > dunkR * .86 && p.shotLockT <= 0){
-          const goodLook = open || (comfortable && ai.hold > cfg.patience * .42);
-          if (goodLook){
-            if (cfg.useJumper && oppDist < 175 && p.grounded && Math.random() < cfg.pullUp){
-              ai.jump = true;          // rise first
-              ai.pendingShot = .55;    // release in the air
+        // Shot selection: clean threes get taken, contested jumpers go up
+        // over the closeout with the jump-shot bonus, and smothered looks
+        // are turned into drives instead of forced bricks.
+        if (p.shotLockT <= 0 && inRange && dist > dunkR * .84){
+          const cleanLook = oppDist > (three ? 100 : 74) && !danger;
+          const goodLook = cleanLook || oppLocked || (desperate && oppDist > 56);
+          if (goodLook && Math.random() < (three ? cfg.threeEye : 1)){
+            const rise = cfg.useJumper && p.grounded && underPressure && Math.random() < cfg.pullUp;
+            if (rise){
+              ai.jump = true;
+              ai.pendingShot = .52;
             } else {
               ai.act = true;
             }
             ai.dir = 0;
+            ai.lastMove = three ? 'three' : 'jumper';
             return;
           }
         }
 
-        // 2) Dunk only when the runway is actually there.
-        if (canDunk && !walled && p.shotLockT <= 0 && (open || Math.random() < cfg.dunkBias)){
-          ai.act = true;
-          ai.dir = 0;
+        // The defender is beaten, airborne, or still recovering from a miss:
+        // attack the rim immediately while the lane is open.
+        if (oppLocked || (oppAir && oppDist < 190)){
+          const launch = atkRim - p.attackDir * Math.max(58, dunkR * .6);
+          const diff = launch - p.x;
+          ai.dir = Math.abs(diff) < 14 ? 0 : U.sign(diff);
+          ai.lastMove = 'drive';
           return;
         }
 
-        // 3) The defender is set between ball and rim. Do not hand him a free
-        //    strip: skilled levels sell a hard crossover and drive past him;
-        //    otherwise hold a spot just outside his reach, let him commit,
-        //    then blow past while he is recovering (lockT).
-        if (!desperate && goalSide && oppDist < reach + 42 && !locked){
-          if (ai.crossCd <= 0 && Math.random() < cfg.cross * .9){
-            ai.crossDir = -U.sign(atkRim - p.x) || -p.attackDir;
-            ai.crossT = .18 + (1 - cfg.cross) * .12;
-            ai.crossCd = .95 - cfg.cross * .55;
-            ai.driveT = 0;
-            ai.dir = ai.crossDir;
+        // The handler is inside the defender's strip window. Do not offer a
+        // free steal: use a varied escape (never the same move twice in a
+        // row), create separation with the normal burst, then re-attack.
+        if (danger || (goalSide && oppDist < reach + 48)){
+          if (ai.protectCd <= 0){
+            ai.protectCd = .42 + Math.random() * .34;
+            const moves = ['cross', 'hesitate', 'retreat'];
+            let choice = moves[(Math.random() * moves.length) | 0];
+            if (choice === ai.lastMove){
+              choice = moves[(moves.indexOf(choice) + 1 + ((Math.random() * 2) | 0)) % moves.length];
+            }
+            ai.lastMove = choice;
+            const escapeDir = U.sign(p.x - opp.x) || -p.attackDir;
+            if (choice === 'cross'){
+              ai.crossDir = escapeDir;
+              ai.crossT = .13 + Math.random() * .13 + (1 - cfg.cross) * .08;
+              ai.driveT = 0;
+              ai.dir = ai.crossDir;
+              return;
+            }
+            if (choice === 'hesitate'){
+              ai.hesitateT = .14 + Math.random() * .16;
+              ai.driveT = 0;
+              ai.dir = 0;
+              return;
+            }
+            ai.retreatT = .16 + Math.random() * .14;
+            ai.retreatDir = escapeDir;
+            ai.dir = escapeDir;
             return;
           }
-          const safe = opp.x - p.attackDir * (reach + 26);
+          // Still recovering from the last move: step out of strip range
+          // rather than standing in it and gifting the ball away.
+          const safe = opp.x - p.attackDir * (reach + 30);
           const d = safe - p.x;
           ai.dir = Math.abs(d) > 12 ? U.sign(d) : 0;
           return;
         }
 
-        // 4) Clear lane, a beaten defender, or a whiffed reach: attack.
+        // Clear lane: push the ball to the rim.
         const launch = atkRim - p.attackDir * Math.max(64, dunkR * .55);
         const diff = launch - p.x;
         ai.dir = Math.abs(diff) < 14 ? 0 : U.sign(diff);
-        if (oppDist < 74 && ai.dir === 0) ai.dir = -U.sign(opp.x - p.x);
+        if (oppDist < 74 && ai.dir === 0) ai.dir = -U.sign(opp.x - p.x) || p.attackDir;
+        ai.lastMove = 'drive';
         return;
       }
 
-      // ---- loose ball: chase it
+      // ---- loose ball: chase it, jump for a high rebound -----------------
       if (!handler){
         const px = U.clamp(b.x + (b.vx || 0) * cfg.lead, C.COURT_L + 36, C.COURT_R - 36);
         const diff = px - p.x;
         ai.dir = Math.abs(diff) > 14 ? U.sign(diff) : 0;
-        if (p.grounded && Math.abs(b.x - p.x) < 78 && b.y < C.FLOOR_Y - 120 && Math.random() < .6) ai.jump = true;
+        if (p.grounded && ai.jumpCd <= 0 && Math.abs(b.x - p.x) < 88 && b.y < C.FLOOR_Y - 125 && Math.random() < cfg.rebound){
+          ai.jumpCd = .55;
+          ai.jump = true;
+        }
         return;
       }
 
-      // ---- on-ball defence
+      // ---- on-ball defence ----------------------------------------------
       if (handler === p) return;
       const toRim = U.sign(defRim - handler.x);
       let standoff = cfg.standoff;
-      // elite defenders crowd the driver once he turns the corner, but never
-      // park just outside their own steal window (that would be a free stall)
-      if (cfg.steal >= .65) standoff = Math.abs(handler.x - defRim) < 320 ? 62 : 84;
+      const handlerRimDist = Math.abs(handler.x - defRim);
+      // Elite defenders crowd the driver once he turns the corner, but never
+      // park just outside their own steal window (that would be a free stall).
+      if (cfg.steal >= .65) standoff = handlerRimDist < 340 ? 58 : 82;
+      // Close out a shooter instead of sagging into the paint.
+      if (handler.shotLockT <= 0 && handlerRimDist < 490){
+        standoff = Math.min(standoff, 56 + (1.5 - cfg.closeout) * 22);
+      }
+      if (cfg.legend){
+        // Use the live read: crowd a three-point shooter / quick release,
+        // but stay a step off a driver so he cannot turn the corner cleanly.
+        if (oppThreeRate > .42 || oppQuickShot) standoff = Math.min(standoff, 48);
+        if (oppDriveRate > .50) standoff = Math.min(standoff, 62);
+      }
       const standX = U.clamp(handler.x + toRim * standoff, C.COURT_L + 40, C.COURT_R - 40);
       const diff = standX - p.x;
       ai.dir = Math.abs(diff) > 14 ? U.sign(diff) : 0;
       const gap = Math.abs(handler.x - p.x);
 
-      // One committed contest per window: a good defender picks his moment
-      // instead of jumping every frame (which would be an automatic block).
-      const dunking = handler.dunk && handler.dunk.t > handler.dunk.dur * .18;
-      const shooting = handler.state === 'release' || (!handler.grounded && handler.hasBall);
-      if ((dunking || shooting) && gap < 110 && p.grounded && ai.jumpCd <= 0){
-        ai.jumpCd = .6;
-        if (Math.random() < cfg.block){
-          ai.dir = U.sign(handler.x - p.x);
+      // Read the release/dunk the moment it starts and go up with it. This is
+      // the same jump + block window a human has, only without the delay.
+      const dunking = !!handler.dunk;
+      const shooting = handler.state === 'release' ||
+                       (!handler.grounded && handler.hasBall) ||
+                       (b && b.state === 'shot' && b.shooter === handler);
+      if ((dunking || shooting) && gap < 155 && p.grounded && ai.jumpCd <= 0){
+        ai.jumpCd = .55;
+        if (Math.random() < Math.min(.98, cfg.block)){
+          ai.dir = U.sign(handler.x - p.x) || p.facing;
           ai.jump = true;
+          ai.act = true;             // in-air action rakes at the ball too
           return;
         }
       }
@@ -1015,15 +1230,27 @@
       if (ai.stealCd <= 0){
         const reach = this.stealReach(p);
         const inReach = gap <= reach * 1.05;
+        // Legend: if the ball is genuinely in reach and the handler is not
+        // protected, take it. No extra reach, no stat boost — just zero
+        // hesitation on the chances the rules already allow.
+        const canRake = handler.graceT <= 0 || handler.state === 'dunk';
+        const rakeVert = handler.state === 'dunk'
+          ? Math.abs((handler.z || 0) - (p.z || 0)) <= 185
+          : Math.abs((handler.z || 0) - (p.z || 0)) <= 140;
+        if (cfg.legend && gap <= reach && rakeVert && canRake && ai.stealCd <= 0){
+          ai.act = true;
+          ai.stealCd = cfg.stealGap;
+          return;
+        }
         if (inReach || gap < 96){
-          const exposed = (inReach ? .52 : 0) +
+          const exposed = (inReach ? .54 : 0) +
                           (handler.charging ? .50 : 0) +
                           (handler.state === 'dunk' ? .85 : 0) +
                           (handler.state === 'release' ? .45 : 0) +
                           (handler.lockT > 0 ? .45 : 0) +
                           ((handler.vx || 0) * U.sign(p.x - handler.x) > 45 ? .24 : 0) +
                           (handler.graceT > 0 ? -.55 : 0);
-          if (exposed > 0 && Math.random() < Math.min(.96, cfg.steal * exposed)) ai.act = true;
+          if (exposed > 0 && Math.random() < Math.min(.98, cfg.steal * exposed)) ai.act = true;
           ai.stealCd = cfg.stealGap;
         }
       }
@@ -2021,8 +2248,9 @@
     endQuarter(){
       if (this.phase === 'break' || this.phase === 'over') return;
       this.phase = 'break';
-      this.breakT = 4.2;
+      this.breakT = 3.6;
       this.clock = 0;
+      this.tickLast = 0;
       this.awaitShot = false;
       this.players.forEach(p => { p.charging = false; p.hasBall = false; p.state = 'idle'; });
       this.ball.state = 'loose';
@@ -2037,6 +2265,7 @@
         if (!tied){ this.gameOver(); return; }
         this.quarter++;
         this.clock = C.OVERTIME_TIME;
+        this.tickLast = 4;
         this.placeTipoff();
         this.phase = 'countdown';
         this.countdownT = 3.4;
@@ -2046,6 +2275,7 @@
       }
       this.quarter++;
       this.clock = C.QUARTER_TIME;
+      this.tickLast = 4;
       this.placeTipoff();
       this.phase = 'countdown';
       this.countdownT = 3.2;

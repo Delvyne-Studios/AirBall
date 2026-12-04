@@ -265,8 +265,12 @@
     },
 
     beep(high = false){
-      this._tone({ freq: high ? 1180 : 760, type: 'sine', dur: 0.16, gain: 0.075 });
-      this._tone({ freq: high ? 590 : 380, type: 'triangle', dur: 0.14, gain: 0.03 });
+      // Quarter-clock tick: three clear beeps down the stretch, with the
+      // final second pitched up so the horn never sneaks up on you.
+      const f = high ? 1280 : 860;
+      this._tone({ freq: f, type: 'sine', dur: high ? 0.30 : 0.15, gain: high ? 0.11 : 0.085 });
+      this._tone({ freq: f * .5, type: 'triangle', dur: high ? 0.28 : 0.13, gain: 0.035 });
+      this._noise({ dur: 0.035, freq: f * 2, to: f * 1.1, gain: 0.022, q: 2.2 });
     },
 
     crossover(pan = 0){
