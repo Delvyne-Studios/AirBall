@@ -593,8 +593,11 @@
         const oppGoalSide = (opp.x - p.x) * p.attackDir > 0;
         const oppClose = oppGap <= this.stealReach(opp) + 50;
         // Only kick off the boost when the drive starts: a fresh direction,
-        // a turn back toward the rim, or exploding out of a standstill.
-        const startingDrive = p.lastDir !== dir || Math.abs(p.vx) < 100 || p.vx * dir < 0;
+        // a turn back toward the rim, or exploding out of a standstill. The
+        // Legend can explicitly request one when it decides to burst through
+        // a reach, even if its feet are already moving that way.
+        const forceBurst = isAI && p.ai && p.ai.forceBurst;
+        const startingDrive = forceBurst || p.lastDir !== dir || Math.abs(p.vx) < 100 || p.vx * dir < 0;
         if (p.hasBall && p.grounded && drivingToScore && oppGoalSide && oppClose &&
             startingDrive && !p.dunk && !p.charging && p.state !== 'release' &&
             p.burstCd <= 0){
@@ -610,6 +613,7 @@
             AB.Audio.crossover(this.pan(p.x));
           }
         }
+        if (isAI && p.ai) p.ai.forceBurst = false;
         if (dir !== 0) p.lastDir = dir;
         const burstOn = p.burstT > 0 && p.burstDir === dir;
         // The burst is the whole point of the move: an instant hard cut out
@@ -890,7 +894,7 @@
         // timers. These are decisions, not stat changes.
         fakePhase: 0, fakeT: 0, fakeCd: 0, fakeBait: 0,
         evadeT: 0, evadeDir: 0, evadeCd: 0,
-        punishT: 0, attackT: 0,
+        punishT: 0, attackT: 0, forceBurst: false,
         // Legend only: live reads on how this opponent actually plays.
         // Nothing here changes a stat — the CPU simply adjusts its choices.
         intel: {
@@ -1121,17 +1125,47 @@
       }
 
       if (cfg.legend && p.hasBall){
-        // The opponent has committed to a reach. This is the read the Legend
-        // lives for: the defender is rooted for a beat, so a sharp turn in the
-        // opposite direction makes the hand arrive on air.
-        if (opp.stealWindup > 0 && p.graceT <= 0 && ai.fakePhase === 0){
+        const goalSide = (opp.x - p.x) * p.attackDir > 0;
+        const oppAir = !opp.grounded || opp.z > 24;
+        const oppLocked = opp.lockT > 0 || opp.stumbleT > 0 || opp.landT > 0 || opp.state === 'steal';
+        const oppActive = opp.grounded && !oppLocked;
+        // An airborne defender can still rake the ball instantly on the way
+        // up, so he is not "safe" just because his feet are off the floor.
+        const oppThreat = !oppLocked && (oppActive || oppDist <= reach + 44);
+        const closing = Math.max(0, (opp.vx || 0) * U.sign(p.x - opp.x));
+        const canDunkNow = p.grounded && dist < dunkR * .96 && p.shotLockT <= 0 && !pastRim;
+        const dunkSafeNow = canDunkNow && (
+          oppDist > 148 || oppAir || oppLocked || opp.blockT > 0 ||
+          (!goalSide && oppDist > 105) || Math.abs(opp.x - atkRim) > dist + 60
+        );
+        const safeGap = reach + (oppThreat ? 74 : 30);
+        const predicted = oppThreat && closing > 28 &&
+                          oppDist <= safeGap + closing * .26;
+        const dangerNow = oppThreat && (oppDist <= reach + 36 || predicted);
+        const grace = p.graceT > 0;
+        const burstReady = p.burstCd <= 0 && p.grounded && p.state !== 'release';
+        const driveDir = Math.sign(launchSpot - p.x) || p.attackDir;
+
+        // ---- Legend press break -----------------------------------------
+        // The instant the opponent commits to a reach, either blow past him
+        // inside the burst's grace window, or leave the reach entirely.
+        if (opp.stealWindup > 0 && !grace && ai.fakePhase === 0){
+          if (burstReady && !pastRim && driveDir === p.attackDir &&
+              oppDist <= reach + 60){
+            ai.forceBurst = true;
+            ai.evadeT = 0; ai.crossT = 0; ai.retreatT = 0; ai.hesitateT = 0;
+            ai.driveT = Math.max(ai.driveT || 0, .34);
+            ai.dir = driveDir;
+            ai.lastMove = 'drive';
+            return;
+          }
           let away = U.sign(p.x - opp.x) || -p.attackDir;
           const leftRoom = p.x - (C.COURT_L + 36);
           const rightRoom = (C.COURT_R - 36) - p.x;
-          if (away < 0 && leftRoom < 24) away = 1;
-          if (away > 0 && rightRoom < 24) away = -1;
+          if (away < 0 && leftRoom < 50 && rightRoom > leftRoom) away = 1;
+          if (away > 0 && rightRoom < 50 && leftRoom > rightRoom) away = -1;
           ai.evadeDir = away;
-          ai.evadeT = Math.max(.16, C.STEAL_WINDUP + .08);
+          ai.evadeT = Math.max(.30, C.STEAL_WINDUP + .20);
           ai.crossT = 0; ai.retreatT = 0; ai.hesitateT = 0; ai.driveT = 0;
           ai.dir = away;
           ai.lastMove = 'dodge';
@@ -1147,25 +1181,36 @@
           ai.lastMove = 'reset';
           return;
         }
-        const goalSide = (opp.x - p.x) * p.attackDir > 0;
-        const oppAir = !opp.grounded || opp.z > 24;
-        const oppLocked = opp.lockT > 0 || opp.stumbleT > 0 || opp.landT > 0 || opp.state === 'steal';
-        const oppActive = opp.grounded && !oppLocked;
-        const closing = Math.max(0, (opp.vx || 0) * U.sign(p.x - opp.x));
-        const canDunkNow = p.grounded && dist < dunkR * .96 && p.shotLockT <= 0 && !pastRim;
-        const dunkSafeNow = canDunkNow && (
-          oppDist > 148 || oppAir || oppLocked || opp.blockT > 0 ||
-          (!goalSide && oppDist > 105) || Math.abs(opp.x - atkRim) > dist + 60
-        );
-        // Start leaving BEFORE the defender is inside strip range. A steal
-        // is instant, so the only way to beat it is to never be there when
-        // the hand arrives.
-        const safeGap = reach + (oppActive ? 54 : 30);
-        const predicted = oppActive && closing > 40 &&
-                          oppDist <= safeGap + closing * .18;
-        const dangerNow = oppActive && (oppDist <= reach + 36 || predicted);
-        const grace = p.graceT > 0;
-        const burstReady = p.burstCd <= 0 && p.grounded && p.state !== 'release';
+
+        // A set defender between us and the rim is a wall, not a door.
+        // Without a burst to attack through, keep the ball outside his reach
+        // instead of dribbling into a free steal. This is what stops the
+        // "run at each other and strip the inbound" loop.
+        if (!grace && oppThreat && goalSide && oppDist < reach + 58 &&
+            ai.fakePhase === 0){
+          if (burstReady && driveDir === p.attackDir){
+            ai.forceBurst = true;
+            ai.evadeT = 0; ai.crossT = 0; ai.retreatT = 0; ai.hesitateT = 0;
+            ai.driveT = Math.max(ai.driveT || 0, .30);
+            ai.dir = driveDir;
+            ai.lastMove = 'drive';
+            return;
+          }
+          if (ai.evadeT <= 0){
+            let away = U.sign(p.x - opp.x) || -p.attackDir;
+            const leftRoom = p.x - (C.COURT_L + 40);
+            const rightRoom = (C.COURT_R - 40) - p.x;
+            if (away < 0 && leftRoom < 60 && rightRoom > leftRoom) away = 1;
+            if (away > 0 && rightRoom < 60 && leftRoom > rightRoom) away = -1;
+            ai.evadeDir = away;
+            ai.evadeT = .30 + Math.random() * .16;
+            ai.crossT = 0; ai.retreatT = 0; ai.hesitateT = 0;
+            ai.driveT = 0;
+            ai.dir = away;
+            ai.lastMove = 'evade';
+            return;
+          }
+        }
 
         // Boxed in at the rim. If this opponent is jump-happy, sell the
         // dunk and step past him after he leaves his feet. This comes first:
@@ -1195,12 +1240,13 @@
           //    the drive's grace window is the same protection a human
           //    gets, so attack through the pressure instead of retreating.
           if (burstReady && goalSide && ai.fakePhase === 0){
+            ai.forceBurst = true;
             ai.evadeT = 0;
             ai.crossT = 0;
             ai.retreatT = 0;
             ai.hesitateT = 0;
             ai.driveT = Math.max(ai.driveT || 0, .28);
-            ai.dir = Math.sign(launchSpot - p.x) || p.attackDir;
+            ai.dir = driveDir;
             ai.lastMove = 'drive';
             return;
           }
@@ -1213,7 +1259,7 @@
             if (away < 0 && leftRoom < 60 && rightRoom > leftRoom) away = 1;
             if (away > 0 && rightRoom < 60 && leftRoom > rightRoom) away = -1;
             ai.evadeDir = away;
-            ai.evadeT = .18 + Math.random() * .14;
+            ai.evadeT = .28 + Math.random() * .14;
             ai.crossT = 0; ai.retreatT = 0; ai.hesitateT = 0;
             ai.driveT = 0;
             ai.dir = away;
@@ -1696,13 +1742,16 @@
 
       // The arc is a genuine step down, and every extra step behind it is
       // worse. Deep threes are a low-percentage shot, not a free bucket.
+      const behindArc = Math.max(0, dist - C.THREE_DIST);
       const threeDrop = three
-        ? 0.74 * U.clamp(1 - (dist - C.THREE_DIST) / 760, 0.16, 1)
+        ? 0.74 * U.clamp(1 - behindArc / 760, 0.16, 1)
         : 1;
-      // A release from your own half is a prayer. It is not allowed to drop —
-      // no matter how good the shooter, it dies short (airball) instead.
-      const ownHalf = (releaseX - C.W / 2) * p.attackDir < 0;
-      const heave = ownHalf || dist > C.THREE_DIST + 420;
+      // From very deep there is still a *tiny* prayer, scaled by shooting
+      // skill: elite snipers keep a sliver of a chance, everyone else is
+      // effectively zero. It never becomes a guaranteed miss.
+      const farBase = U.clamp(1 - behindArc / 900, 0.015, 1);
+      const shotSkill = 0.55 + 0.45 * Math.pow(shtN, 2);
+      const farK = three ? Math.pow(farBase, 2 / shotSkill) : 1;
 
       // Defender contest (distance, verticality, block attempt, DEF rating).
       let contest = this.contestFactor(p);
@@ -1715,10 +1764,9 @@
       // A jump shot is a flat +15% accuracy boost — always a gain, never a
       // penalty. Fire mode and clutch add a little on top.
       const clutch = ((this.quarter >= 4) && this.clock < 20) ? ((a.sht / 100) * 0.05) : 0;
-      const groundAcc = U.clamp(makeBase * rangeK * threeDrop * contestK + clutch, 0.02, 0.95);
+      const groundAcc = U.clamp(makeBase * rangeK * threeDrop * farK * contestK + clutch, 0.0002, 0.95);
       // Fire is a 20% boost to the shot, not a licence to never miss.
-      let acc = U.clamp(groundAcc * (isJumpShot ? 1.15 : 1) * (p.onFire ? C.FIRE_ACC : 1), 0.01, 0.98);
-      if (heave) acc = 0;
+      let acc = U.clamp(groundAcc * (isJumpShot ? 1.15 : 1) * (p.onFire ? C.FIRE_ACC : 1), 0.0001, 0.98);
 
       p.state = 'release';
       p.stateT = 0;
@@ -1732,7 +1780,7 @@
          off the iron, or bank in. Misses are almost always live iron/glass
          (rim, backboard, glass-then-rim) and only rarely a true airball —
          bad shooters airball noticeably more than snipers. */
-      const isMake = !heave && Math.random() < acc;
+      const isMake = Math.random() < acc;
       const courtSide = -p.attackDir;   // from the rim toward open court
       const boardSide = p.attackDir;    // from the rim toward the backboard
       let outcome, ex = 0, airball = false;
@@ -1740,15 +1788,12 @@
       if (isMake){
         const r = Math.random();
         outcome = r < .64 ? 'swish' : (r < .86 ? 'rim_in' : 'bank_in');
-      } else if (heave){
-        // Own-half heaves never reach the cylinder; they land short.
-        outcome = 'airball';
       } else {
         // Airball odds: much rarer for elite shooters, a little higher from
-        // deep and for low-SHT players.
-        const airChance = U.clamp(0.035 + (1 - shtN) * 0.13 +
-                                  (dist > 420 ? 0.03 : 0) +
-                                  (dist > 540 ? 0.10 : 0), 0.02, 0.20);
+        // deep and for low-SHT players. Even then it stays close to the rim.
+        const airChance = U.clamp(0.025 + (1 - shtN) * 0.11 +
+                                  (dist > C.THREE_DIST ? 0.015 : 0) +
+                                  (dist > 700 ? 0.015 : 0), 0.015, 0.15);
         const r = Math.random();
         if (r < airChance) outcome = 'airball';
         else if (r < airChance + 0.42) outcome = 'rim_out';
@@ -1761,7 +1806,7 @@
       else if (outcome === 'rim_out')   ex = courtSide * (C.RIM_HALF + 7);
       else if (outcome === 'bank_in')   ex = boardSide * (C.RIM_HALF + 20);
       else if (outcome === 'bank_out' || outcome === 'bank_rim_out') ex = boardSide * (C.RIM_HALF + 26);
-      else if (outcome === 'airball'){  ex = courtSide * U.rand(80, 140); airball = true; }
+      else if (outcome === 'airball'){  ex = courtSide * U.rand(46, 92); airball = true; }
 
       const et = (Math.random() - 0.5) * 0.05;
       const handX = releaseX;
@@ -1779,7 +1824,7 @@
       const tx = rimX + ex;
       const boardShot = outcome === 'bank_in' || outcome === 'bank_out' || outcome === 'bank_rim_out';
       const ty = boardShot ? C.RIM_Y - U.rand(58, 96)
-               : airball ? C.RIM_Y + U.rand(70, 120)
+               : airball ? C.RIM_Y + U.rand(36, 70)
                : C.RIM_Y - 5;
       // Bank shots get a little extra hang time so they clear the front iron.
       // Close shots also get a taller arc so the ball rises over the rim
