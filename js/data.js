@@ -42,6 +42,10 @@
        into a shot or dunk. This stops the "strip then instantly launch"
        shoot-spam that made steals feel like a free bucket. */
     STEAL_SHOOT_CD: 0.55,
+    /* A grounded steal now has a short, fair wind-up. Both players get it, so
+       a sharp handler can read the reach and slip away before contact — the
+       same window the Legend uses to dodge. */
+    STEAL_WINDUP: 0.15,
     FIRE_TIME: 15,
     FIRE_SPEED: 1.30,
     FIRE_ACC: 1.20,      // +20% shot accuracy while on fire (never a guaranteed make)
